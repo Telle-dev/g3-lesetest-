@@ -291,8 +291,9 @@ const HOST = 0x3E, VCU = 0x16;
 const ALLOWED_CMDS = new Set([0x01, 0x5B, 0x5C, 0x5D]);
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const VERSION = 'v2';
 
-let dev = null, tx = null, nbc = null, asm = null, chain = Promise.resolve(), pending = [], paired = false;
+let dev = null, tx = null, nbc = null, asm = null, chain = Promise.resolve(), pending = [], paired = false, connected = false;
 
 function log(msg) {
   const t = new Date().toLocaleTimeString('de-DE');
@@ -311,12 +312,11 @@ function showRes(label, value) {
 }
 
 async function writeFrame(frame) {
-  // Send in 20-byte chunks (classic BLE payload size).
-  for (let off = 0; off < frame.length; off += 20) {
-    const part = frame.slice(off, off + 20);
-    if (tx.writeValueWithoutResponse) await tx.writeValueWithoutResponse(part);
-    else await tx.writeValue(part);
-  }
+  if (!connected) throw new Error('Nicht verbunden');
+  // One write per frame, like the reference tool. Small pause so the scooter is not flooded.
+  if (tx.writeValueWithoutResponse) await tx.writeValueWithoutResponse(frame);
+  else await tx.writeValue(frame);
+  await sleep(40);
 }
 
 async function sendPlain(dst, cmd, arg, data = new Uint8Array(0)) {
@@ -351,6 +351,7 @@ async function handleFrame(raw) {
 async function waitFor(flag, ms, every, resend) {
   const t0 = Date.now(); let last = 0;
   while (!nbc[flag]) {
+    if (!connected) throw new Error('Roller hat die Verbindung getrennt');
     if (Date.now() - t0 > ms) return false;
     if (resend && Date.now() - last > every) { last = Date.now(); await resend(); }
     await sleep(50);
@@ -380,7 +381,7 @@ async function pair(name) {
   const key = appKey();
   nbc.setAppData(key);
   const keyPkt = () => sendPlain(nbc.peerAddr || 0x21, 0x5C, 0x00, key);
-  for (let i = 0; i < 4; i++) await keyPkt();
+  for (let i = 0; i < 4; i++) { await keyPkt(); await sleep(120); }
   $('press').style.display = 'block';
   status('Warte auf Power-Taste …');
   const t0 = Date.now();
@@ -407,9 +408,10 @@ async function connect(all) {
     $('iName').value = name;
     if (!name) { status('Kein Name gefunden. Trag den Bluetooth-Namen oben ein und versuch es nochmal.', 'bad'); return; }
     log('Gerät: ' + name);
-    dev.addEventListener('gattserverdisconnected', () => { log('Verbindung getrennt.'); paired = false; setReady(false); status('Getrennt.', 'bad'); });
+    dev.addEventListener('gattserverdisconnected', () => { connected = false; log('Verbindung getrennt.'); paired = false; setReady(false); status('Getrennt.', 'bad'); });
     status('Verbinde …');
     const srv = await dev.gatt.connect();
+    connected = true;
     const svc = await srv.getPrimaryService(UART);
     tx = await svc.getCharacteristic(TX);
     const rx = await svc.getCharacteristic(RX);
@@ -423,8 +425,9 @@ async function connect(all) {
     status('Gekoppelt mit ' + sn + '. Jetzt kannst du Werte lesen.', 'ok');
   } catch (e) {
     $('press').style.display = 'none';
-    log('Fehler: ' + e.message);
-    status('Fehler: ' + e.message, 'bad');
+    const m = (e && e.message) || String(e);
+    log('Fehler: ' + m);
+    status('Fehler: ' + m, 'bad');
   }
 }
 
@@ -473,7 +476,7 @@ $('bCopy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText($('log').textContent); status('Protokoll kopiert.', 'ok'); }
   catch (e) { status('Kopieren ging nicht. Markier den Text unten von Hand.', 'bad'); }
 });
-log(navigator.bluetooth ? 'Bluetooth verfügbar.' : 'Kein Web Bluetooth in diesem Browser.');
+log(VERSION + ': ' + (navigator.bluetooth ? 'Bluetooth verfügbar.' : 'Kein Web Bluetooth in diesem Browser.'));
 }
 </script>
 </body></html>
