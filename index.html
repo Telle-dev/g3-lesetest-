@@ -108,6 +108,9 @@ tr.hit{animation:hit 1.2s}@keyframes hit{from{background:#ff6f59;color:#fff}}
 <div><label for="iLen">Bytes</label><input id="iLen" value="2" inputmode="numeric"></div>
 <div style="align-self:end"><button id="bReg" disabled>Lesen</button></div>
 </div>
+<button id="bRegLive" class="alt" disabled style="margin-top:10px">Live mitlesen</button>
+<pre id="regLiveP" style="margin-top:10px"></pre>
+<p class="note">Liest nur dieses eine Register, mehrmals pro Sekunde. Ideal zum Prüfen: erst ruhig lassen und schauen, ob es sich von allein ändert, dann Taste drücken und loslassen.</p>
 </div>
 
 <div class="zone">
@@ -322,7 +325,7 @@ const ALLOWED_CMDS = new Set([0x01, 0x03, 0x5B, 0x5C, 0x5D]);
 const START_REG = 0x42, START_MAX = 50;
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const VERSION = 'v5';
+const VERSION = 'v6';
 
 let dev = null, tx = null, nbc = null, asm = null, chain = Promise.resolve(), pending = [], paired = false, connected = false;
 
@@ -333,7 +336,7 @@ function log(msg) {
 }
 function status(msg, cls = '') { $('status').textContent = msg; $('status').className = cls; }
 function setReady(on) {
-  for (const id of ['bSN', 'bStart', 'bGear', 'bAllR', 'bReg', 'bW0', 'bW3', 'bWc', 'bLive', 'bScanA', 'bScanB', 'bAllW']) $(id).disabled = !on;
+  for (const id of ['bSN', 'bStart', 'bGear', 'bAllR', 'bReg', 'bW0', 'bW3', 'bWc', 'bLive', 'bScanA', 'bScanB', 'bAllW', 'bRegLive']) $(id).disabled = !on;
   $('bOff').disabled = !dev;
 }
 function showRes(label, value) {
@@ -616,12 +619,13 @@ $('bAllW').addEventListener('click', async () => {
   $('bAllW').textContent = 'Stopp';
   const dst = scanA.dst, regs = Object.keys(scanA.data).map(Number);
   const last = {}, noisy = new Set(), hits = {};
-  const t0 = Date.now(), CAL = 20000;
+  const t0 = Date.now(), CAL = 20000, CAL_ROUNDS = 3;
   let round = 0;
+  const calibrating = () => Date.now() - t0 < CAL || round <= CAL_ROUNDS;
   log(`Dauerbeobachtung: ${regs.length} Register. Erst 20 s NICHTS drücken (Kalibrierung).`);
   while (allW && paired) {
-    const cal = Date.now() - t0 < CAL;
     round++;
+    const cal = calibrating();
     const r0 = Date.now();
     for (const r of regs) {
       if (!allW || !paired) break;
@@ -629,7 +633,7 @@ $('bAllW').addEventListener('click', async () => {
       let v;
       try { v = hex(await quickRead(dst, r, 2, 350)); } catch (e) { continue; }
       if (r in last && last[r] !== v) {
-        if (Date.now() - t0 < CAL) { noisy.add(r); log(`Rauschen ignoriert: 0x${r.toString(16)}`); }
+        if (calibrating()) { noisy.add(r); log(`Rauschen ignoriert: 0x${r.toString(16)}`); }
         else {
           hits[r] = (hits[r] || 0) + 1;
           log(`TREFFER 0x${r.toString(16)}: ${last[r]} → ${v}`);
@@ -639,12 +643,34 @@ $('bAllW').addEventListener('click', async () => {
     }
     const secs = ((Date.now() - r0) / 1000).toFixed(1);
     const list = Object.entries(hits).map(([r, n]) => `0x${(+r).toString(16)} (${n}×, jetzt ${last[r]})`).join('\n');
-    $('allP').textContent = (cal ? `KALIBRIERUNG: nichts drücken … ${Math.ceil((CAL - (Date.now() - t0)) / 1000)} s\n` : `JETZT DRÜCKEN. Jede Taste ca. ${Math.ceil(secs * 1.5)} s halten.\n`)
+    $('allP').textContent = (calibrating() ? `KALIBRIERUNG: nichts drücken … Runde ${round} von mindestens ${CAL_ROUNDS + 1}\n` : `JETZT DRÜCKEN. Jede Taste ca. ${Math.ceil(secs * 1.5)} s halten.\n`)
       + `Runde ${round}, ${secs} s pro Runde, ${regs.length - noisy.size} Register aktiv, ${noisy.size} ignoriert.\n`
       + (list ? 'Treffer:\n' + list : 'Noch keine Treffer.');
   }
   allW = false;
   $('bAllW').textContent = 'Dauerbeobachtung starten';
+});
+
+// ---- Fast live view of ONE register (read only) ----
+let regLive = false;
+$('bRegLive').addEventListener('click', async () => {
+  if (regLive) { regLive = false; return; }
+  const reg = parseInt($('iReg').value, 16), len = parseInt($('iLen').value, 10), dst = parseInt($('sDst').value, 10);
+  if (!(reg >= 0 && reg <= 255) || !(len >= 1 && len <= 64)) { status('Register 00–FF und 1–64 Bytes.', 'bad'); return; }
+  live = false; allW = false; regLive = true;
+  $('bRegLive').textContent = 'Stopp';
+  let last = null, n = 0, ch = 0;
+  log(`Live 0x${reg.toString(16)} @0x${dst.toString(16)} gestartet.`);
+  while (regLive && paired) {
+    try {
+      const d = hex(await quickRead(dst, reg, len, 500)); n++;
+      if (last !== null && d !== last) { ch++; log(`0x${reg.toString(16)}: ${last} → ${d}`); }
+      last = d;
+      $('regLiveP').textContent = `Wert: ${d}  (Zahl ${parseInt(d.slice(2, 4) + d.slice(0, 2), 16)})\nLesungen: ${n}, Änderungen: ${ch}`;
+    } catch (e) { $('regLiveP').textContent = 'keine Antwort'; }
+  }
+  regLive = false;
+  $('bRegLive').textContent = 'Live mitlesen';
 });
 
 $('bCopy').addEventListener('click', async () => {
