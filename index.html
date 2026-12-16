@@ -92,6 +92,10 @@ tr.hit{animation:hit 1.2s}@keyframes hit{from{background:#ff6f59;color:#fff}}
 <label for="sScan">Ziel</label><select id="sScan"><option value="22">VCU (0x16)</option><option value="4">BLE/Dashboard (0x04)</option><option value="2">MCU (0x02)</option></select>
 <div class="row"><button id="bScanA" class="alt" disabled>Ruhe-Scan</button><button id="bScanB" class="alt" disabled>Vergleich</button></div>
 <pre id="scanP" style="margin-top:10px"></pre>
+<h2 style="font-size:17px;margin-top:18px">Dauerbeobachtung (am besten)</h2>
+<p class="note">Braucht vorher den Ruhe-Scan. Liest alle antwortenden Register immer wieder im Kreis. Die ersten 20 Sekunden nichts drücken: Register, die sich von allein ändern (Uhr, Laufzeit), werden dann ignoriert. Danach jede Taste einzeln so lange halten, wie oben steht, mit Pause dazwischen. Sag mir die Reihenfolge, in der du gedrückt hast.</p>
+<button id="bAllW" disabled>Dauerbeobachtung starten</button>
+<pre id="allP" style="margin-top:10px"></pre>
 </div>
 
 <div class="zone">
@@ -318,7 +322,7 @@ const ALLOWED_CMDS = new Set([0x01, 0x03, 0x5B, 0x5C, 0x5D]);
 const START_REG = 0x42, START_MAX = 50;
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const VERSION = 'v4';
+const VERSION = 'v5';
 
 let dev = null, tx = null, nbc = null, asm = null, chain = Promise.resolve(), pending = [], paired = false, connected = false;
 
@@ -329,7 +333,7 @@ function log(msg) {
 }
 function status(msg, cls = '') { $('status').textContent = msg; $('status').className = cls; }
 function setReady(on) {
-  for (const id of ['bSN', 'bStart', 'bGear', 'bAllR', 'bReg', 'bW0', 'bW3', 'bWc', 'bLive', 'bScanA', 'bScanB']) $(id).disabled = !on;
+  for (const id of ['bSN', 'bStart', 'bGear', 'bAllR', 'bReg', 'bW0', 'bW3', 'bWc', 'bLive', 'bScanA', 'bScanB', 'bAllW']) $(id).disabled = !on;
   $('bOff').disabled = !dev;
 }
 function showRes(label, value) {
@@ -601,6 +605,46 @@ $('bScanB').addEventListener('click', async () => {
     $('scanP').textContent = diff.length ? `Unterschiede (${diff.length}):\n` + diff.join('\n') : 'Keine Unterschiede gefunden.';
     log('Vergleich: ' + (diff.join(' | ') || 'keine Unterschiede'));
   } catch (e) { $('scanP').textContent = 'Fehler: ' + e.message; }
+});
+
+// ---- Watch ALL responding registers in a loop; ignore ones that change on their own ----
+let allW = false;
+$('bAllW').addEventListener('click', async () => {
+  if (allW) { allW = false; return; }
+  if (!scanA) { $('allP').textContent = 'Erst oben den Ruhe-Scan machen.'; return; }
+  live = false; allW = true;
+  $('bAllW').textContent = 'Stopp';
+  const dst = scanA.dst, regs = Object.keys(scanA.data).map(Number);
+  const last = {}, noisy = new Set(), hits = {};
+  const t0 = Date.now(), CAL = 20000;
+  let round = 0;
+  log(`Dauerbeobachtung: ${regs.length} Register. Erst 20 s NICHTS drücken (Kalibrierung).`);
+  while (allW && paired) {
+    const cal = Date.now() - t0 < CAL;
+    round++;
+    const r0 = Date.now();
+    for (const r of regs) {
+      if (!allW || !paired) break;
+      if (noisy.has(r)) continue;
+      let v;
+      try { v = hex(await quickRead(dst, r, 2, 350)); } catch (e) { continue; }
+      if (r in last && last[r] !== v) {
+        if (Date.now() - t0 < CAL) { noisy.add(r); log(`Rauschen ignoriert: 0x${r.toString(16)}`); }
+        else {
+          hits[r] = (hits[r] || 0) + 1;
+          log(`TREFFER 0x${r.toString(16)}: ${last[r]} → ${v}`);
+        }
+      }
+      last[r] = v;
+    }
+    const secs = ((Date.now() - r0) / 1000).toFixed(1);
+    const list = Object.entries(hits).map(([r, n]) => `0x${(+r).toString(16)} (${n}×, jetzt ${last[r]})`).join('\n');
+    $('allP').textContent = (cal ? `KALIBRIERUNG: nichts drücken … ${Math.ceil((CAL - (Date.now() - t0)) / 1000)} s\n` : `JETZT DRÜCKEN. Jede Taste ca. ${Math.ceil(secs * 1.5)} s halten.\n`)
+      + `Runde ${round}, ${secs} s pro Runde, ${regs.length - noisy.size} Register aktiv, ${noisy.size} ignoriert.\n`
+      + (list ? 'Treffer:\n' + list : 'Noch keine Treffer.');
+  }
+  allW = false;
+  $('bAllW').textContent = 'Dauerbeobachtung starten';
 });
 
 $('bCopy').addEventListener('click', async () => {
