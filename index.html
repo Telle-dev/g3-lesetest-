@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>G3 Lesetest</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0d14,#e8ecf8);--mut:light-dark(#566,#9aa3b8);--zone:light-dark(#eef2ff,#141a2e);--co:#1240e0;--ok:#0a8a4a;--bad:#d63a2a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.1;margin:0}
+main{max-width:720px;margin:0 auto;padding:16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{background:var(--co);color:#fff;padding:20px 16px 22px}
+.top h1{font-size:34px}.top p{margin:8px 0 0;opacity:.9;max-width:60ch}
+.zone{background:var(--zone);border-radius:10px;padding:14px 16px;margin:14px 0}
+.zone h2{font-size:20px;margin-bottom:6px}
+ol{margin:6px 0 0;padding-left:20px}li{margin:3px 0}
+button{font:600 16px Inter,sans-serif;min-height:48px;padding:10px 18px;border-radius:8px;border:2px solid var(--co);background:var(--co);color:#fff;cursor:pointer;width:100%}
+button.alt{background:transparent;color:var(--co)}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #ff6f59;outline-offset:2px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:10px}
+label{display:block;font-size:14px;color:var(--mut);margin-top:10px}
+input,select{font:16px Inter,sans-serif;width:100%;min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid var(--mut);background:var(--bg);color:var(--ink)}
+#status{font-weight:600;padding:12px 14px;border-radius:8px;background:var(--zone);margin:14px 0}
+#status.ok{color:var(--ok)}#status.bad{color:var(--bad)}
+#press{display:none;background:#ff6f59;color:#fff;font:600 22px "Space Grotesk",sans-serif;text-align:center;padding:22px 14px;border-radius:10px;margin:14px 0}
+.res{display:grid;grid-template-columns:9em minmax(0,1fr);gap:4px 12px;font-size:15px}
+.res b{font-weight:600}.res span{overflow-wrap:anywhere}
+pre{background:var(--zone);border-radius:8px;padding:10px;font-size:12px;max-height:280px;overflow:auto;white-space:pre-wrap;word-break:break-all}
+.note{font-size:14px;color:var(--mut)}
+</style>
+<div class="top">
+<h1>G3 Lesetest</h1>
+<p>Verbindet sich per Bluetooth mit deinem Max G3 und liest nur Werte aus. Diese Seite kann nichts am Roller ändern: Sie kennt keinen einzigen Schreibbefehl.</p>
+</div>
+<main>
+<div class="zone">
+<h2>Vorher</h2>
+<ol>
+<li>Segway-App komplett schließen (aus dem App-Umschalter wischen).</li>
+<li>Roller einschalten, Handy nah dran.</li>
+<li>Diese Seite in Bluefy öffnen.</li>
+<li>Beim Koppeln die Power-Taste am Roller kurz drücken, nicht lang halten.</li>
+</ol>
+<p class="note">Danach will die Segway-App den Roller eventuell neu koppeln. Das ist normal und dauert einen Tastendruck.</p>
+</div>
+
+<div id="status">Nicht verbunden.</div>
+<div id="press">Jetzt Power-Taste am Roller kurz drücken <span id="cd"></span></div>
+
+<button id="bConnect">Roller suchen und koppeln</button>
+<div class="row"><button id="bAll" class="alt">Alle Geräte zeigen</button><button id="bOff" class="alt" disabled>Trennen</button></div>
+<label for="iName">Bluetooth-Name (wird für die Verschlüsselung gebraucht, füllt sich meist selbst)</label>
+<input id="iName" autocomplete="off" spellcheck="false" placeholder="z. B. 1CGCF…">
+
+<div class="zone">
+<h2>Werte lesen</h2>
+<div class="row"><button id="bSN" disabled>Seriennummer</button><button id="bStart" disabled>StartSpeed</button></div>
+<div class="row"><button id="bGear" disabled>GearMode</button><button id="bAllR" disabled>Alle drei</button></div>
+<div class="res" id="res" style="margin-top:14px"></div>
+<p class="note">Seriennummer ist der Funktionstest. Was StartSpeed (Register 0x42) genau bedeutet, ist nirgends dokumentiert. Steht dort zum Beispiel 30, könnte das 3,0 km/h heißen, also dein jetziger Start ab 3 km/h. Schick mir das Protokoll, dann werte ich es aus.</p>
+</div>
+
+<div class="zone">
+<h2>Eigenes Register lesen</h2>
+<div class="row">
+<div><label for="sDst">Ziel</label><select id="sDst"><option value="22">VCU (0x16)</option><option value="2">MCU (0x02)</option><option value="4">BLE (0x04)</option></select></div>
+<div><label for="iReg">Register (hex)</label><input id="iReg" value="42" inputmode="text" autocomplete="off"></div>
+</div>
+<div class="row">
+<div><label for="iLen">Bytes</label><input id="iLen" value="2" inputmode="numeric"></div>
+<div style="align-self:end"><button id="bReg" disabled>Lesen</button></div>
+</div>
+</div>
+
+<div class="zone">
+<h2>Protokoll</h2>
+<p class="note">Schick mir diesen Text, dann werte ich ihn aus.</p>
+<button id="bCopy" class="alt">Protokoll kopieren</button>
+<pre id="log"></pre>
+</div>
+</main>
+<script>
+// NinebotCrypto port (from HeckerHeckt/Ninebot-Max-G3-Firmware-Flasher ninebot_ble.py, class Nbc)
+// Works in browsers (WebCrypto) and Node 18+ (globalThis.crypto).
+(function (root) {
+  const subtle = (root.crypto || globalThis.crypto).subtle;
+  const JO = new Uint8Array([151, 207, 184, 2, 132, 65, 67, 222, 86, 0, 43, 59, 52, 120, 10, 93]);
+  const ZERO_IV = new Uint8Array(16);
+  const keyCache = new Map();
+
+  function hex(b) { return Array.from(b, x => x.toString(16).padStart(2, '0')).join(''); }
+
+  async function aesEcbBlock(key, block) {
+    // AES-CBC with zero IV on exactly one block == AES-ECB (first 16 bytes of output).
+    const k = hex(key);
+    let ck = keyCache.get(k);
+    if (!ck) {
+      ck = await subtle.importKey('raw', key, { name: 'AES-CBC' }, false, ['encrypt']);
+      keyCache.set(k, ck);
+    }
+    const out = await subtle.encrypt({ name: 'AES-CBC', iv: ZERO_IV }, ck, block);
+    return new Uint8Array(out).slice(0, 16);
+  }
+
+  function xor16(a, b) { const o = new Uint8Array(16); for (let i = 0; i < 16; i++) o[i] = a[i] ^ b[i]; return o; }
+
+  async function sha1Key(a, b) {
+    const buf = new Uint8Array(32); buf.set(a, 0); buf.set(b, 16);
+    const d = new Uint8Array(await subtle.digest('SHA-1', buf));
+    return d.slice(0, 16);
+  }
+
+  function u32be(n) { n = n >>> 0; return new Uint8Array([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]); }
+  function eq(a, b) { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; }
+
+  class Nbc {
+    static async create(name) {
+      const n = new Nbc();
+      const enc = new TextEncoder().encode(name).slice(0, 16);
+      n.nameData = new Uint8Array(16); n.nameData.set(enc);
+      n.bleData = new Uint8Array(16);
+      n.appData = new Uint8Array(16);
+      n.sha1 = await sha1Key(n.nameData, JO);
+      n.msgIt = 0;
+      n.peerAddr = 0;
+      n.initialKeyTail = new Uint8Array(14);
+      n.initialKeyReceived = false;
+      n.recalcReceived = false;
+      n.pairedReceived = false;
+      return n;
+    }
+
+    setAppData(d) { this.appData = new Uint8Array(d); }
+
+    async cryptoFirst(data) {
+      const ks = await aesEcbBlock(this.sha1, JO);
+      const out = new Uint8Array(data.length);
+      for (let off = 0; off < data.length; off += 16) {
+        const len = Math.min(16, data.length - off);
+        for (let i = 0; i < len; i++) out[off + i] = data[off + i] ^ ks[i];
+      }
+      return out;
+    }
+
+    async cryptoNext(data, counter) {
+      const out = new Uint8Array(data.length);
+      let blockIdx = 0;
+      for (let off = 0; off < data.length; off += 16) {
+        blockIdx++;
+        const nonce = new Uint8Array(16);
+        nonce[0] = 1; nonce.set(u32be(counter), 1); nonce.set(this.bleData.slice(0, 8), 5); nonce[15] = blockIdx & 255;
+        const ks = await aesEcbBlock(this.sha1, nonce);
+        const len = Math.min(16, data.length - off);
+        for (let i = 0; i < len; i++) out[off + i] = data[off + i] ^ ks[i];
+      }
+      return out;
+    }
+
+    async computeMac(packet, counter) {
+      const n = packet.length - 3;
+      const r = new Uint8Array(16);
+      r[0] = 89; r.set(u32be(counter), 1); r.set(this.bleData.slice(0, 8), 5); r[15] = n & 255;
+      let st = await aesEcbBlock(this.sha1, r);
+      let a = new Uint8Array(16); a.set(packet.slice(0, 3), 0);
+      st = await aesEcbBlock(this.sha1, xor16(a, st));
+      for (let off = 0; off < n; off += 16) {
+        const chunk = Math.min(16, n - off);
+        a = new Uint8Array(16); a.set(packet.slice(3 + off, 3 + off + chunk), 0);
+        st = await aesEcbBlock(this.sha1, xor16(a, st));
+      }
+      const o = new Uint8Array(16);
+      o[0] = 1; o.set(u32be(counter), 1); o.set(this.bleData.slice(0, 8), 5);
+      const s = await aesEcbBlock(this.sha1, o);
+      const mac = new Uint8Array(4); for (let i = 0; i < 4; i++) mac[i] = s[i] ^ st[i];
+      return mac;
+    }
+
+    async decrypt(frame) {
+      if (frame.length < 9 || frame[0] !== 0x5A || frame[1] !== 0xA5) return null;
+      let t = this.msgIt;
+      const n = ((frame[frame.length - 2] << 8) | frame[frame.length - 1]) & 0xFFFF;
+      if ((t & 0x8000) && !(frame[frame.length - 2] >> 7)) t += 0x10000;
+      const counter = ((t & 0xFFFF0000) >>> 0) + n;
+      const i = frame.length - 9;
+      const encPayload = frame.slice(3, 3 + i);
+      const out = new Uint8Array(3 + i);
+      out.set(frame.slice(0, 3), 0);
+
+      if (counter === 0) {
+        const dec = await this.cryptoFirst(encPayload);
+        out.set(dec, 3);
+        if (out.length >= 23 && out[2] >= 22 && out[4] === 62 && out[5] === 91 && out[6] === 1) {
+          this.bleData = out.slice(7, 23);
+          this.peerAddr = out[3];
+          if (out.length >= 37) this.initialKeyTail = out.slice(23, 37);
+          if (this.appData.some(b => b !== 0)) this.sha1 = await sha1Key(this.appData, this.bleData);
+          else this.sha1 = await sha1Key(this.nameData, this.bleData);
+          this.initialKeyReceived = true;
+        }
+        return out;
+      }
+
+      const dec = await this.cryptoNext(encPayload, counter);
+      out.set(dec, 3);
+      if (out.length >= 23 && out[2] === 16 && out[3] === 62 && out[5] === 92 && out[6] === 0) this.appData = out.slice(7, 23);
+      if (out.length >= 7 && out[2] === 0 && out[4] === 62 && out[5] === 92 && out[6] === 1) {
+        this.sha1 = await sha1Key(this.appData, this.bleData);
+        this.recalcReceived = true;
+      }
+      if (out.length >= 7 && out[2] === 0 && out[4] === 62 && out[5] === 93 && out[6] === 1) this.pairedReceived = true;
+      this.msgIt = counter;
+      return out;
+    }
+
+    async encrypt(packet) {
+      if (packet[0] !== 0x5A || packet[1] !== 0xA5) throw new Error('frame must start with 5A A5');
+      const header = packet.slice(0, 3);
+      const body = packet.slice(3);
+      if (this.msgIt === 0) {
+        let cs = 0; for (const b of body) cs = (cs + b) & 0xFFFF;
+        cs = (cs ^ 0xFFFF) & 0xFFFF;
+        const enc = await this.cryptoFirst(body);
+        const out = new Uint8Array(3 + enc.length + 6);
+        out.set(header, 0); out.set(enc, 3);
+        out[3 + enc.length + 2] = cs & 255; out[3 + enc.length + 3] = (cs >> 8) & 255;
+        return out;
+      }
+      this.msgIt++;
+      const mac = await this.computeMac(packet, this.msgIt);
+      const enc = await this.cryptoNext(body, this.msgIt);
+      const out = new Uint8Array(3 + enc.length + 6);
+      out.set(header, 0); out.set(enc, 3); out.set(mac, 3 + enc.length);
+      out[3 + enc.length + 4] = (this.msgIt >> 8) & 255; out[3 + enc.length + 5] = this.msgIt & 255;
+      if (packet.length >= 23 && packet[2] === 16 && packet[3] === 62 && packet[5] === 92 && packet[6] === 0) this.appData = packet.slice(7, 23);
+      return out;
+    }
+  }
+
+  function buildInner(src, dst, cmd, arg, data = new Uint8Array(0)) {
+    const p = new Uint8Array(7 + data.length);
+    p.set([0x5A, 0xA5, data.length, src, dst, cmd, arg], 0); p.set(data, 7);
+    return p;
+  }
+
+  function parseInner(f) {
+    if (!f || f.length < 7 || f[0] !== 0x5A || f[1] !== 0xA5) return null;
+    const len = f[2];
+    if (f.length < 7 + len) return null;
+    return { src: f[3], dst: f[4], cmd: f[5], arg: f[6], data: f.slice(7, 7 + len) };
+  }
+
+  class FrameAssembler {
+    constructor(onFrame) { this.buf = new Uint8Array(0); this.onFrame = onFrame; }
+    feed(chunk) {
+      const nb = new Uint8Array(this.buf.length + chunk.length); nb.set(this.buf); nb.set(chunk, this.buf.length); this.buf = nb;
+      while (this.buf.length >= 3) {
+        let idx = -1;
+        for (let i = 0; i < this.buf.length - 1; i++) if (this.buf[i] === 0x5A && this.buf[i + 1] === 0xA5) { idx = i; break; }
+        if (idx < 0) { this.buf = this.buf.slice(-1); break; }
+        if (idx > 0) this.buf = this.buf.slice(idx);
+        if (this.buf.length < 3) break;
+        const total = 3 + this.buf[2] + 10;
+        if (this.buf.length < total) break;
+        const frame = this.buf.slice(0, total);
+        this.buf = this.buf.slice(total);
+        this.onFrame(frame);
+      }
+    }
+  }
+
+  root.NBC = { Nbc, buildInner, parseInner, FrameAssembler, hex, eq };
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script>
+{
+const { Nbc, buildInner, parseInner, FrameAssembler, hex } = window.NBC;
+const UART = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+const TX = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+const RX = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+const HOST = 0x3E, VCU = 0x16;
+// Safety: only these command bytes can ever be sent. 0x01 = read. 0x5B/0x5C/0x5D = pairing handshake.
+const ALLOWED_CMDS = new Set([0x01, 0x5B, 0x5C, 0x5D]);
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+let dev = null, tx = null, nbc = null, asm = null, chain = Promise.resolve(), pending = [], paired = false;
+
+function log(msg) {
+  const t = new Date().toLocaleTimeString('de-DE');
+  $('log').textContent += `[${t}] ${msg}\n`;
+  $('log').scrollTop = $('log').scrollHeight;
+}
+function status(msg, cls = '') { $('status').textContent = msg; $('status').className = cls; }
+function setReady(on) {
+  for (const id of ['bSN', 'bStart', 'bGear', 'bAllR', 'bReg']) $(id).disabled = !on;
+  $('bOff').disabled = !dev;
+}
+function showRes(label, value) {
+  const b = document.createElement('b'); b.textContent = label;
+  const s = document.createElement('span'); s.textContent = value;
+  $('res').append(b, s);
+}
+
+async function writeFrame(frame) {
+  // Send in 20-byte chunks (classic BLE payload size).
+  for (let off = 0; off < frame.length; off += 20) {
+    const part = frame.slice(off, off + 20);
+    if (tx.writeValueWithoutResponse) await tx.writeValueWithoutResponse(part);
+    else await tx.writeValue(part);
+  }
+}
+
+async function sendPlain(dst, cmd, arg, data = new Uint8Array(0)) {
+  if (!ALLOWED_CMDS.has(cmd)) throw new Error('Befehl gesperrt: 0x' + cmd.toString(16));
+  const pkt = buildInner(HOST, dst, cmd, arg, data);
+  log(`→ dst=0x${dst.toString(16)} cmd=0x${cmd.toString(16)} arg=0x${arg.toString(16)} data=${hex(data)}`);
+  await writeFrame(await nbc.encrypt(pkt));
+}
+
+function request(dst, cmd, arg, data, timeout = 3000) {
+  return new Promise(async (resolve, reject) => {
+    const entry = { dst, resolve };
+    pending.push(entry);
+    const timer = setTimeout(() => { pending = pending.filter(e => e !== entry); reject(new Error('Keine Antwort')); }, timeout);
+    entry.resolve = pkt => { clearTimeout(timer); resolve(pkt); };
+    try { await sendPlain(dst, cmd, arg, data); }
+    catch (e) { clearTimeout(timer); pending = pending.filter(x => x !== entry); reject(e); }
+  });
+}
+
+async function handleFrame(raw) {
+  let dec;
+  try { dec = await nbc.decrypt(raw); } catch (e) { log('Entschlüsseln fehlgeschlagen: ' + e.message); return; }
+  const p = parseInner(dec);
+  if (!p) { log('← unlesbar: ' + hex(raw)); return; }
+  log(`← src=0x${p.src.toString(16)} cmd=0x${p.cmd.toString(16)} arg=0x${p.arg.toString(16)} data=${hex(p.data)}`);
+  if (p.src === nbc.peerAddr && [0x5B, 0x5C, 0x5D].includes(p.cmd)) return;
+  const i = pending.findIndex(e => e.dst === p.src);
+  if (i >= 0) { const e = pending.splice(i, 1)[0]; e.resolve(p); }
+}
+
+async function waitFor(flag, ms, every, resend) {
+  const t0 = Date.now(); let last = 0;
+  while (!nbc[flag]) {
+    if (Date.now() - t0 > ms) return false;
+    if (resend && Date.now() - last > every) { last = Date.now(); await resend(); }
+    await sleep(50);
+  }
+  return true;
+}
+
+function appKey() {
+  try {
+    const s = localStorage.getItem('g3-appkey');
+    if (s && s.length === 32) return new Uint8Array(s.match(/../g).map(h => parseInt(h, 16)));
+  } catch (e) {}
+  const k = crypto.getRandomValues(new Uint8Array(16));
+  try { localStorage.setItem('g3-appkey', hex(k)); } catch (e) {}
+  return k;
+}
+
+async function pair(name) {
+  nbc = await Nbc.create(name);
+  const dst = name.startsWith('1CG') ? 0x04 : 0x21;
+  status('Koppeln: Schlüssel anfragen …');
+  await sendPlain(dst, 0x5B, 0x00);
+  if (!await waitFor('initialKeyReceived', 10000)) throw new Error('Roller antwortet nicht auf die Anfrage (0x5B). Name falsch oder Segway-App noch offen?');
+  const sn = new TextDecoder().decode(nbc.initialKeyTail).replace(/\0/g, '');
+  log('Seriennummer aus Kopplung: ' + sn);
+
+  const key = appKey();
+  nbc.setAppData(key);
+  const keyPkt = () => sendPlain(nbc.peerAddr || 0x21, 0x5C, 0x00, key);
+  for (let i = 0; i < 4; i++) await keyPkt();
+  $('press').style.display = 'block';
+  status('Warte auf Power-Taste …');
+  const t0 = Date.now();
+  const cd = setInterval(() => { $('cd').textContent = '(' + Math.max(0, 60 - Math.round((Date.now() - t0) / 1000)) + ' s)'; }, 250);
+  const pressed = await waitFor('recalcReceived', 60000, 500, keyPkt);
+  clearInterval(cd); $('press').style.display = 'none';
+  if (!pressed) throw new Error('Power-Taste nicht innerhalb von 60 s erkannt.');
+
+  const tail = nbc.initialKeyTail;
+  const ok = await waitFor('pairedReceived', 10000, 500, () => sendPlain(nbc.peerAddr || 0x21, 0x5D, 0x00, tail));
+  if (!ok) throw new Error('Kopplung nicht bestätigt (0x5D).');
+  return sn;
+}
+
+async function connect(all) {
+  if (!navigator.bluetooth) { status('Dieser Browser kann kein Bluetooth. Öffne die Seite in Bluefy.', 'bad'); return; }
+  try {
+    const opts = all
+      ? { acceptAllDevices: true, optionalServices: [UART] }
+      : { filters: [{ namePrefix: '1CG' }, { namePrefix: 'NB' }, { namePrefix: 'Ninebot' }, { namePrefix: 'Segway' }, { services: [UART] }], optionalServices: [UART] };
+    pending = []; chain = Promise.resolve(); paired = false;
+    dev = await navigator.bluetooth.requestDevice(opts);
+    const name = (dev.name || $('iName').value || '').trim();
+    $('iName').value = name;
+    if (!name) { status('Kein Name gefunden. Trag den Bluetooth-Namen oben ein und versuch es nochmal.', 'bad'); return; }
+    log('Gerät: ' + name);
+    dev.addEventListener('gattserverdisconnected', () => { log('Verbindung getrennt.'); paired = false; setReady(false); status('Getrennt.', 'bad'); });
+    status('Verbinde …');
+    const srv = await dev.gatt.connect();
+    const svc = await srv.getPrimaryService(UART);
+    tx = await svc.getCharacteristic(TX);
+    const rx = await svc.getCharacteristic(RX);
+    asm = new FrameAssembler(f => { chain = chain.then(() => handleFrame(f)); });
+    rx.addEventListener('characteristicvaluechanged', ev => { const v = ev.target.value; asm.feed(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)); });
+    await rx.startNotifications();
+    try { if (navigator.bluetooth.setScreenDimEnabled) navigator.bluetooth.setScreenDimEnabled(false); } catch (e) {}
+    setReady(false);
+    const sn = await pair(name);
+    paired = true; setReady(true);
+    status('Gekoppelt mit ' + sn + '. Jetzt kannst du Werte lesen.', 'ok');
+  } catch (e) {
+    $('press').style.display = 'none';
+    log('Fehler: ' + e.message);
+    status('Fehler: ' + e.message, 'bad');
+  }
+}
+
+async function readReg(dst, reg, len) {
+  // Standard Ninebot read: cmd 0x01, arg = register, data = [byte count].
+  try {
+    const p = await request(dst, 0x01, reg, new Uint8Array([len]));
+    return p;
+  } catch (e) {
+    log('Keine Antwort im Standardformat, versuche App-Format …');
+    return await request(dst, 0x01, reg, new Uint8Array([reg & 255, (reg >> 8) & 255]));
+  }
+}
+
+function u16(d) { return d.length >= 2 ? d[0] | (d[1] << 8) : d[0]; }
+
+async function doRead(label, dst, reg, len, fmt) {
+  if (!paired) return;
+  try {
+    const p = await readReg(dst, reg, len);
+    const val = fmt ? fmt(p.data) : `${hex(p.data)} (Zahl: ${u16(p.data)})`;
+    showRes(label, val + (p.arg !== reg ? ` [Antwort-Register 0x${p.arg.toString(16)}]` : ''));
+  } catch (e) {
+    showRes(label, 'Fehler: ' + e.message);
+    log(`${label}: ${e.message}`);
+  }
+}
+
+const readSN = () => doRead('Seriennummer', VCU, 0x10, 14, d => new TextDecoder().decode(d).replace(/\0/g, ''));
+const readStart = () => doRead('StartSpeed', VCU, 0x42, 2, d => `roh ${hex(d)}, Zahl ${u16(d)}`);
+const readGear = () => doRead('GearMode', VCU, 0x5A, 2, d => `roh ${hex(d)}, Zahl ${u16(d)}`);
+
+$('bConnect').addEventListener('click', () => connect(false));
+$('bAll').addEventListener('click', () => connect(true));
+$('bOff').addEventListener('click', () => { try { dev && dev.gatt.disconnect(); } catch (e) {} });
+$('bSN').addEventListener('click', readSN);
+$('bStart').addEventListener('click', readStart);
+$('bGear').addEventListener('click', readGear);
+$('bAllR').addEventListener('click', async () => { await readSN(); await readStart(); await readGear(); });
+$('bReg').addEventListener('click', () => {
+  const reg = parseInt($('iReg').value, 16), len = parseInt($('iLen').value, 10), dst = parseInt($('sDst').value, 10);
+  if (!(reg >= 0 && reg <= 255) || !(len >= 1 && len <= 64)) { status('Register 00–FF und 1–64 Bytes.', 'bad'); return; }
+  doRead(`Reg 0x${reg.toString(16)} @0x${dst.toString(16)}`, dst, reg, len);
+});
+$('bCopy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('log').textContent); status('Protokoll kopiert.', 'ok'); }
+  catch (e) { status('Kopieren ging nicht. Markier den Text unten von Hand.', 'bad'); }
+});
+log(navigator.bluetooth ? 'Bluetooth verfügbar.' : 'Kein Web Bluetooth in diesem Browser.');
+}
+</script>
+</body></html>
