@@ -39,7 +39,7 @@ pre{background:var(--zone);border-radius:8px;padding:10px;font-size:12px;max-hei
 </style>
 <div class="top">
 <h1>G3 Lesetest</h1>
-<p>Verbindet sich per Bluetooth mit deinem Max G3 und liest nur Werte aus. Diese Seite kann nichts am Roller ändern: Sie kennt keinen einzigen Schreibbefehl.</p>
+<p>Verbindet sich per Bluetooth mit deinem Max G3 und liest nur Werte aus. Liest Werte aus. Ändern kann sie nur einen einzigen Wert: StartSpeed, mit Rücksetzknopf.</p>
 </div>
 <main>
 <div class="zone">
@@ -67,6 +67,16 @@ pre{background:var(--zone);border-radius:8px;padding:10px;font-size:12px;max-hei
 <div class="row"><button id="bGear" disabled>GearMode</button><button id="bAllR" disabled>Alle drei</button></div>
 <div class="res" id="res" style="margin-top:14px"></div>
 <p class="note">Seriennummer ist der Funktionstest. Was StartSpeed (Register 0x42) genau bedeutet, ist nirgends dokumentiert. Steht dort zum Beispiel 30, könnte das 3,0 km/h heißen, also dein jetziger Start ab 3 km/h. Schick mir das Protokoll, dann werte ich es aus.</p>
+</div>
+
+<div class="zone" style="border:2px solid #ff6f59">
+<h2>Schreibtest StartSpeed</h2>
+<p class="note">Ändert nur StartSpeed (0x42), nur Werte 0 bis 50, und liest danach zurück. Nur im Stand benutzen. Bremsen bleiben davon unberührt.</p>
+<label style="display:flex;gap:10px;align-items:center;color:inherit;font-size:16px"><input type="checkbox" id="cStand" style="width:24px;min-height:24px"> Roller steht still, ich fahre nicht</label>
+<div class="row"><button id="bW3" disabled>Auf 3 setzen</button><button id="bW0" class="alt" disabled>Zurück auf 0 (Zero Start)</button></div>
+<div class="row"><div><label for="iW">Eigener Wert (0–50)</label><input id="iW" value="30" inputmode="numeric"></div><div style="align-self:end"><button id="bWc" class="alt" disabled>Setzen</button></div></div>
+<p id="wRes" style="font-weight:600;margin:12px 0 0"></p>
+<p class="note">Nach dem Setzen auf ebener Strecke langsam testen: Fährt er noch aus dem Stand los oder musst du anschieben? Danach zurück auf 0, wenn du Zero Start willst.</p>
 </div>
 
 <div class="zone">
@@ -288,10 +298,12 @@ const TX = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
 const RX = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
 const HOST = 0x3E, VCU = 0x16;
 // Safety: only these command bytes can ever be sent. 0x01 = read. 0x5B/0x5C/0x5D = pairing handshake.
-const ALLOWED_CMDS = new Set([0x01, 0x5B, 0x5C, 0x5D]);
+const ALLOWED_CMDS = new Set([0x01, 0x03, 0x5B, 0x5C, 0x5D]);
+// 0x03 = write without response. Allowed ONLY for StartSpeed (VCU 0x42), 2 bytes, value 0..50.
+const START_REG = 0x42, START_MAX = 50;
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const VERSION = 'v2';
+const VERSION = 'v3';
 
 let dev = null, tx = null, nbc = null, asm = null, chain = Promise.resolve(), pending = [], paired = false, connected = false;
 
@@ -302,7 +314,7 @@ function log(msg) {
 }
 function status(msg, cls = '') { $('status').textContent = msg; $('status').className = cls; }
 function setReady(on) {
-  for (const id of ['bSN', 'bStart', 'bGear', 'bAllR', 'bReg']) $(id).disabled = !on;
+  for (const id of ['bSN', 'bStart', 'bGear', 'bAllR', 'bReg', 'bW0', 'bW3', 'bWc']) $(id).disabled = !on;
   $('bOff').disabled = !dev;
 }
 function showRes(label, value) {
@@ -321,6 +333,10 @@ async function writeFrame(frame) {
 
 async function sendPlain(dst, cmd, arg, data = new Uint8Array(0)) {
   if (!ALLOWED_CMDS.has(cmd)) throw new Error('Befehl gesperrt: 0x' + cmd.toString(16));
+  if (cmd === 0x03) {
+    const v = data.length === 2 ? data[0] | (data[1] << 8) : -1;
+    if (dst !== VCU || arg !== START_REG || v < 0 || v > START_MAX) throw new Error('Schreiben nur für StartSpeed 0–' + START_MAX + ' erlaubt');
+  }
   const pkt = buildInner(HOST, dst, cmd, arg, data);
   log(`→ dst=0x${dst.toString(16)} cmd=0x${cmd.toString(16)} arg=0x${arg.toString(16)} data=${hex(data)}`);
   await writeFrame(await nbc.encrypt(pkt));
@@ -472,6 +488,31 @@ $('bReg').addEventListener('click', () => {
   if (!(reg >= 0 && reg <= 255) || !(len >= 1 && len <= 64)) { status('Register 00–FF und 1–64 Bytes.', 'bad'); return; }
   doRead(`Reg 0x${reg.toString(16)} @0x${dst.toString(16)}`, dst, reg, len);
 });
+async function writeStart(v) {
+  if (!paired) return;
+  if (!$('cStand').checked) { status('Erst bestätigen, dass der Roller steht.', 'bad'); return; }
+  if (!(v >= 0 && v <= START_MAX)) { status('Wert 0–' + START_MAX + '.', 'bad'); return; }
+  try {
+    const before = await readReg(VCU, START_REG, 2);
+    log('StartSpeed vorher: ' + u16(before.data));
+    await sendPlain(VCU, 0x03, START_REG, new Uint8Array([v & 255, (v >> 8) & 255]));
+    await sleep(400);
+    const after = await readReg(VCU, START_REG, 2);
+    const got = u16(after.data);
+    log('StartSpeed nachher: ' + got);
+    const ok = got === v;
+    $('wRes').textContent = ok
+      ? `Übernommen: StartSpeed ist jetzt ${got} (vorher ${u16(before.data)}).`
+      : `Nicht übernommen: gesendet ${v}, Roller meldet ${got}.`;
+    status(ok ? 'Wert übernommen.' : 'Roller hat den Wert nicht übernommen.', ok ? 'ok' : 'bad');
+  } catch (e) {
+    const m = (e && e.message) || String(e);
+    $('wRes').textContent = 'Fehler: ' + m; log('Schreiben: ' + m);
+  }
+}
+$('bW0').addEventListener('click', () => writeStart(0));
+$('bW3').addEventListener('click', () => writeStart(3));
+$('bWc').addEventListener('click', () => writeStart(parseInt($('iW').value, 10)));
 $('bCopy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText($('log').textContent); status('Protokoll kopiert.', 'ok'); }
   catch (e) { status('Kopieren ging nicht. Markier den Text unten von Hand.', 'bad'); }
