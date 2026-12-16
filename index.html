@@ -5,20 +5,22 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0f1a">
 <title>G3 Schalter</title>
+<meta name="description" content="Inoffizielles Web-Bluetooth-Werkzeug für den Segway Ninebot Max G3: großer Schalter fürs Handy, Einstellungen und Live-Infos.">
 <style>
-:root{color-scheme:dark;--bg:#0b0f1a;--card:#151b2b;--ink:#eef2fb;--mut:#9aa4bd;--on:#18c96b;--off:#ff8a3d;--blue:#3d6bff;--bad:#ff4d4d}
+:root{color-scheme:dark;--bg:#0b0f1a;--card:#151b2b;--line:#2c3650;--ink:#eef2fb;--mut:#9aa4bd;--on:#18c96b;--off:#ff8a3d;--blue:#3d6bff;--bad:#ff4d4d;--lab:#c58bff}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding-bottom:env(safe-area-inset-bottom)}
-main{max-width:560px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 16px 24px}
+main{max-width:600px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 16px 28px}
 h1{font-size:30px;line-height:1.1;margin:4px 0 2px}
 h2{font-size:18px;margin:0 0 8px}
+a{color:#8fb0ff}
 .mut{color:var(--mut);font-size:14px}
 .card{background:var(--card);border-radius:14px;padding:16px;margin:14px 0}
 button{font:600 17px system-ui,-apple-system,sans-serif;min-height:52px;width:100%;border-radius:12px;border:0;background:var(--blue);color:#fff;cursor:pointer;padding:10px 16px}
-button.ghost{background:transparent;border:2px solid #2c3650;color:var(--ink)}
-button:disabled{opacity:.4}
+button.ghost{background:transparent;border:2px solid var(--line);color:var(--ink)}
+button:disabled{opacity:.4;cursor:default}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--off);outline-offset:2px}
-select,input{font:16px system-ui,-apple-system,sans-serif;width:100%;min-height:48px;padding:8px 12px;border-radius:10px;border:1px solid #2c3650;background:#0f1422;color:var(--ink)}
+select,input{font:16px system-ui,-apple-system,sans-serif;width:100%;min-height:48px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:#0f1422;color:var(--ink)}
 label{display:block;font-size:14px;color:var(--mut);margin:12px 0 4px}
 .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:10px}
 #st{font-weight:600;margin:10px 0 0}
@@ -26,6 +28,102 @@ label{display:block;font-size:14px;color:var(--mut);margin:12px 0 4px}
 #press{display:none;background:var(--off);color:#111;font-weight:700;font-size:20px;text-align:center;padding:18px;border-radius:12px;margin-top:12px}
 .state{font-size:26px;font-weight:700;margin:4px 0 12px}
 pre{background:#0f1422;border-radius:10px;padding:10px;font-size:12px;max-height:240px;overflow:auto;white-space:pre-wrap;word-break:break-all}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+nav{display:flex;gap:6px;position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0}
+nav button{min-height:44px;font-size:15px;background:var(--card);color:var(--mut)}
+nav button[aria-selected=true]{background:var(--blue);color:#fff}
+.set{border-top:1px solid var(--line);padding:12px 0}
+.set:first-of-type{border-top:0}
+.set h3{font-size:16px;margin:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tag{font-size:12px;font-weight:600;border-radius:999px;padding:2px 8px;background:#123d27;color:var(--on)}
+.tag.lab{background:#2e1d45;color:var(--lab)}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.seg button{width:auto;flex:1 1 30%;min-height:44px;font-size:15px;background:#0f1422;border:2px solid var(--line);color:var(--ink)}
+.seg button.cur{border-color:var(--on);color:var(--on)}
+.cv{font-size:14px;color:var(--mut);margin-top:4px}
+.lab-only{display:none}
+body.lab .lab-only{display:block}
+.info{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.info div{background:#0f1422;border-radius:10px;padding:10px}
+.info b{display:block;font-size:22px;line-height:1.2}
+.info small{color:var(--mut);font-size:13px}
+.labbox{border:2px solid var(--lab)}
+</style>
+<main>
+<h1>G3 Schalter</h1>
+<p class="mut">Inoffizielles Werkzeug für den Segway Ninebot Max G3 per Bluetooth. Keine Verbindung zu Segway. Nutzung auf eigene Gefahr.</p>
+
+<div class="card">
+<h2>Verbindung</h2>
+<p class="mut">Segway-App vorher ganz schließen. Öffne die Seite in Bluefy (iPhone) oder Chrome (Android). Beim Koppeln kurz die Power-Taste am Roller drücken. Danach will die Segway-App den Roller eventuell neu koppeln.</p>
+<button id="bCon">Roller verbinden</button>
+<div id="press">Jetzt Power-Taste am Roller kurz drücken</div>
+<p id="st" class="mut">Nicht verbunden.</p>
+</div>
+
+<nav role="tablist">
+<button role="tab" id="tSw" aria-selected="true">Schalter</button>
+<button role="tab" id="tSet" aria-selected="false">Einstellungen</button>
+<button role="tab" id="tInfo" aria-selected="false">Info</button>
+</nav>
+
+<section id="pSw">
+<div class="card">
+<h2>Was soll der große Knopf machen?</h2>
+<select id="sAct"></select>
+<div id="custom" style="display:none">
+<div class="row">
+<div><label for="iA">Wert A (0–10)</label><input id="iA" value="0" inputmode="numeric"></div>
+<div><label for="iB">Wert B (0–10)</label><input id="iB" value="3" inputmode="numeric"></div>
+</div>
+</div>
+<p id="note" class="mut"></p>
+<label>Jetzt am Roller</label>
+<div class="state" id="now">–</div>
+<div class="row"><button id="bGo" disabled>Auslösen</button><button id="bFs" class="ghost">Vollbild</button></div>
+</div>
+</section>
+
+<section id="pSet" hidden>
+<div class="card">
+<h2>Einstellungen</h2>
+<p class="mut">Getippt wird sofort gesendet und danach zurückgelesen. Grün umrandet ist der Wert, den der Roller gerade meldet.</p>
+<div id="setTested"></div>
+</div>
+<div class="card labbox">
+<h2>Labor-Modus</h2>
+<p class="mut">Diese Einstellungen sind noch an keinem Roller bestätigt. Die Bedeutung der Werte ist geraten, und der Roller könnte anders reagieren als erwartet. Nur im Stand ausprobieren. Die Höchstgeschwindigkeit wird davon nicht berührt. Die Rekuperation kann aber das Bremsgefühl beim Gaswegnehmen ändern.</p>
+<label style="display:flex;gap:10px;align-items:center;color:var(--ink);font-size:16px"><input type="checkbox" id="cLab" style="width:24px;min-height:24px"> Labor-Modus einschalten</label>
+<div class="lab-only">
+<div id="setLab"></div>
+<button id="bRestore" class="ghost" style="margin-top:12px" disabled>Alles auf den Stand beim Verbinden zurücksetzen</button>
+</div>
+</div>
+</section>
+
+<section id="pInfo" hidden>
+<div class="card">
+<h2>Info</h2>
+<p class="mut">Rohwerte direkt vom Roller. Die Einheiten sind noch nicht bestätigt: Vergleich sie einmal mit dem Display oder der Segway-App.</p>
+<div class="info" id="info"></div>
+<div class="row"><button id="bInfo" disabled>Aktualisieren</button><button id="bInfoLive" class="ghost" disabled>Live (alle 3 s)</button></div>
+</div>
+</section>
+
+<details class="card">
+<summary>Protokoll</summary>
+<button id="bCopy" class="ghost" style="margin-top:10px">Kopieren</button>
+<pre id="log"></pre>
+</details>
+
+<p class="mut">Bewusst nicht enthalten: Höchstgeschwindigkeit, Tempolimits der Gänge, Region und Passwörter. In Deutschland gelten für E-Scooter 20 km/h.</p>
+<p class="mut">Protokoll-Code nach <a href="https://github.com/HeckerHeckt/Ninebot-Max-G3-Firmware-Flasher">HeckerHeckt/Ninebot-Max-G3-Firmware-Flasher</a> (MIT-Lizenz). Register-Namen nach <a href="https://nootnooot.codeberg.page/segway-ninebot-ble/">segway-ninebot-ble</a>. Mehr Werkzeuge: <a href="test.html">Testseite mit Scanner</a>.</p>
+</main>
+<style>
 #fs{position:fixed;inset:0;z-index:10;background:var(--bg);display:none;flex-direction:column;align-items:center;justify-content:center;padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom))}
 #fs.show{display:flex}
 #big{width:min(86vw,72vh);height:min(86vw,72vh);border-radius:50%;font-size:clamp(28px,9vw,54px);line-height:1.1;background:var(--off);color:#111;box-shadow:0 0 0 10px rgba(255,255,255,.06);transition:transform .08s,background .2s}
@@ -36,46 +134,7 @@ pre{background:#0f1422;border-radius:10px;padding:10px;font-size:12px;max-height
 #fsTop button{width:auto;min-height:44px;padding:6px 16px}
 #fsInfo{margin-top:22px;text-align:center;font-size:18px;color:var(--mut);min-height:2.4em}
 #fsAct{color:var(--mut);font-size:15px}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
-</head>
-<body>
-<main>
-<h1>G3 Schalter</h1>
-<p class="mut">Ein Knopf fürs Handy, der eine Einstellung am Max G3 umschaltet. Vollbild macht ihn riesig.</p>
-
-<div class="card">
-<h2>Verbindung</h2>
-<p class="mut">Segway-App vorher ganz schließen. Beim Koppeln kurz die Power-Taste am Roller drücken.</p>
-<button id="bCon">Roller verbinden</button>
-<div id="press">Jetzt Power-Taste am Roller kurz drücken</div>
-<p id="st" class="mut">Nicht verbunden.</p>
-</div>
-
-<div class="card">
-<h2>Was soll der Knopf machen?</h2>
-<select id="sAct"></select>
-<div id="custom" style="display:none">
-<div class="row">
-<div><label for="iA">Wert A (0–10)</label><input id="iA" value="0" inputmode="numeric"></div>
-<div><label for="iB">Wert B (0–10)</label><input id="iB" value="3" inputmode="numeric"></div>
-</div>
-<p class="mut">0 ist Zero Start, 3 heißt Anschieben bis etwa 3 km/h. Andere Werte sind nicht getestet.</p>
-</div>
-<p id="note" class="mut"></p>
-<label>Jetzt am Roller</label>
-<div class="state" id="now">–</div>
-<div class="row"><button id="bGo" disabled>Auslösen</button><button id="bFs" class="ghost">Vollbild</button></div>
-</div>
-
-<details class="card">
-<summary>Protokoll</summary>
-<button id="bCopy" class="ghost" style="margin-top:10px">Kopieren</button>
-<pre id="log"></pre>
-</details>
-<p class="mut">Mehr Werkzeuge: <a href="test.html" style="color:#8fb0ff">Testseite mit Scanner</a></p>
-</main>
-
 <div id="fs" role="dialog" aria-label="Großer Schalter">
 <div id="fsTop"><span id="fsAct"></span><button id="bFsX" class="ghost">Schließen</button></div>
 <button id="big">–</button>
@@ -283,10 +342,21 @@ pre{background:#0f1422;border-radius:10px;padding:10px;font-size:12px;max-height
   const HOST = 0x3E, VCU = 0x16;
   const PAIR = new Set([0x5B, 0x5C, 0x5D]);
   // The ONLY writes this code can ever send (VCU registers, 2-byte values).
-  const WRITES = {
-    0x42: v => Number.isInteger(v) && v >= 0 && v <= 10,   // StartSpeed: 0 = zero start, 3 = push to ~3 km/h (tested)
-    0x5A: v => v === 2 || v === 3 || v === 5,              // GearMode: only the values the scooter itself reported
+  // Speed limits (0x46, 0x47, 0x48, 0x6E, 0x79, 0x7A) and passwords (0x61, 0x71) are deliberately absent.
+  const int = (lo, hi) => v => Number.isInteger(v) && v >= lo && v <= hi;
+  const TESTED = {
+    0x42: int(0, 10),                         // StartSpeed: 0 = zero start, 3 = push to ~3 km/h (tested on a real G3)
   };
+  const LAB = {                                // only when lab mode is switched on; read back after every write
+    0x5A: v => v === 2 || v === 3 || v === 5,  // GearMode: only values the scooter itself reported
+    0x5B: int(0, 3),                           // LedMode
+    0x5C: int(0, 3),                           // ProjectionLightMode
+    0x5D: int(0, 3),                           // TailLightMode
+    0x70: int(0, 3),                           // DecMode
+    0x75: int(0, 1),                           // BumpyRoad
+    0x76: int(0, 3),                           // VoiceVolume
+  };
+  const allowed = (reg, v) => (TESTED[reg] ? TESTED[reg](v) : false) || (G3.lab && LAB[reg] ? LAB[reg](v) : false);
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const u16 = d => d.length >= 2 ? d[0] | (d[1] << 8) : (d[0] ?? 0);
 
@@ -309,7 +379,7 @@ pre{background:#0f1422;border-radius:10px;padding:10px;font-size:12px;max-height
     if (![0x01, 0x03, 0x5B, 0x5C, 0x5D].includes(cmd)) throw new Error('Befehl gesperrt');
     if (cmd === 0x03) {
       const v = data.length === 2 ? data[0] | (data[1] << 8) : -1;
-      if (dst !== VCU || !WRITES[arg] || !WRITES[arg](v)) throw new Error(`Schreiben gesperrt: 0x${arg.toString(16)}=${v}`);
+      if (dst !== VCU || !allowed(arg, v)) throw new Error(`Schreiben gesperrt: 0x${arg.toString(16)}=${v}`);
     }
     log(`→ dst=0x${dst.toString(16)} cmd=0x${cmd.toString(16)} arg=0x${arg.toString(16)} data=${dataForLog(cmd, data)}`);
     await writeFrame(await nbc.encrypt(buildInner(HOST, dst, cmd, arg, data)));
@@ -413,7 +483,9 @@ pre{background:#0f1422;border-radius:10px;padding:10px;font-size:12px;max-height
   G3.disconnect = () => { try { G3.dev && G3.dev.gatt.disconnect(); } catch (e) {} };
   G3.read = async (reg, len = 2) => (await request(VCU, reg, len)).data;
   G3.readU16 = async reg => u16(await G3.read(reg, 2));
-  G3.canWrite = (reg, v) => !!WRITES[reg] && WRITES[reg](v);
+  G3.lab = false;
+  G3.isTested = reg => !!TESTED[reg];
+  G3.canWrite = (reg, v) => allowed(reg, v);
   // Write one whitelisted VCU register and read it back. Returns the value the scooter reports.
   G3.write = async (reg, v) => {
     if (!G3.canWrite(reg, v)) throw new Error('Nicht erlaubt');
@@ -425,32 +497,55 @@ pre{background:#0f1422;border-radius:10px;padding:10px;font-size:12px;max-height
 })(typeof window !== 'undefined' ? window : globalThis);
 </script><script>
 {
-const VERSION = 's1';
+const VERSION = 'a1';
 const $ = id => document.getElementById(id);
 const G3 = window.G3;
 
+// ---------- settings model ----------
+// tested: confirmed on a real G3. Everything else is lab-only (core.js enforces this too).
 const GEAR = { 2: 'Eco', 3: 'D', 5: 'Sport' };
-const describe = (reg, v) => {
-  if (v == null) return '–';
-  if (reg === 0x42) return v === 0 ? 'Zero Start AN' : `Anschieben ab ~${v} km/h`;
-  if (reg === 0x5A) return GEAR[v] ? `Modus ${GEAR[v]}` : `Modus ${v}`;
-  return String(v);
-};
-const isOn = (reg, v) => (reg === 0x42 ? v === 0 : v === 5);
+const SETTINGS = [
+  { reg: 0x42, name: 'Anfahren', tested: true, opts: [[0, 'Zero Start'], [3, 'Anschieben ~3 km/h']],
+    show: v => v === 0 ? 'Zero Start (aus dem Stand)' : `Anschieben ab ~${v} km/h` },
+  { reg: 0x5A, name: 'Fahrmodus', opts: [[2, 'Eco'], [3, 'D'], [5, 'Sport']], show: v => GEAR[v] ? GEAR[v] : `Modus ${v}` },
+  { reg: 0x5B, name: 'Licht (LedMode)', opts: [[0, '0'], [1, '1'], [2, '2'], [3, '3']] },
+  { reg: 0x5D, name: 'Rücklicht (TailLightMode)', opts: [[0, '0'], [1, '1'], [2, '2'], [3, '3']] },
+  { reg: 0x5C, name: 'Projektionslicht', opts: [[0, '0'], [1, '1'], [2, '2'], [3, '3']] },
+  { reg: 0x70, name: 'Rekuperation (DecMode)', opts: [[0, '0'], [1, '1'], [2, '2'], [3, '3']], note: 'Kann das Bremsgefühl beim Gaswegnehmen ändern.' },
+  { reg: 0x75, name: 'Holperstraßen-Modus', opts: [[0, 'Aus'], [1, 'An']] },
+  { reg: 0x76, name: 'Lautstärke', opts: [[0, '0'], [1, '1'], [2, '2'], [3, '3']] },
+];
+const byReg = Object.fromEntries(SETTINGS.map(s => [s.reg, s]));
+const showVal = (reg, v) => v == null ? '–' : (byReg[reg] && byReg[reg].show ? byReg[reg].show(v) : String(v));
 
+const INFO = [
+  { reg: 0x55, len: 2, name: 'Akku', fmt: v => `${v}`, unit: '% ?' },
+  { reg: 0x5F, len: 2, name: 'Restreichweite', fmt: v => `${v}`, unit: 'Rohwert' },
+  { reg: 0x57, len: 2, name: 'Tempo', fmt: v => `${v}`, unit: 'Rohwert' },
+  { reg: 0x62, len: 4, name: 'Kilometerstand', fmt: v => `${v}`, unit: 'Rohwert (m?)' },
+  { reg: 0x68, len: 2, name: 'Aktuelle Fahrt', fmt: v => `${v}`, unit: 'Rohwert' },
+  { reg: 0x6A, len: 2, name: 'Fahrzeit (Fahrt)', fmt: v => `${v}`, unit: 's ?' },
+  { reg: 0x66, len: 4, name: 'Fahrzeit gesamt', fmt: v => `${v}`, unit: 's ?' },
+  { reg: 0x6B, len: 2, name: 'Temperatur', fmt: v => `${v}`, unit: 'Rohwert' },
+  { reg: 0x58, len: 2, name: 'Fehlercode', fmt: v => `${v}`, unit: '' },
+  { reg: 0x59, len: 2, name: 'Warncode', fmt: v => `${v}`, unit: '' },
+  { reg: 0x49, len: 2, name: 'Auto-Aus', fmt: v => `${v}`, unit: 'Rohwert' },
+];
+const uLE = d => { let v = 0; for (let i = d.length - 1; i >= 0; i--) v = v * 256 + d[i]; return v; };
+
+// ---------- big-button actions ----------
 const ACTIONS = {
   zs_toggle: { label: 'Zero Start an/aus', reg: 0x42, a: 0, b: 3 },
   zs_on: { label: 'Zero Start an', reg: 0x42, set: 0 },
   zs_off: { label: 'Zero Start aus (Anschieben)', reg: 0x42, set: 3 },
   ss_custom: { label: 'Anfahrschwelle: eigene Werte A ↔ B', reg: 0x42, custom: true },
-  gm_eco_sport: { label: 'Fahrmodus Eco ↔ Sport (experimentell)', reg: 0x5A, a: 2, b: 5, exp: true },
-  gm_eco_d: { label: 'Fahrmodus Eco ↔ D (experimentell)', reg: 0x5A, a: 2, b: 3, exp: true },
-  gm_d_sport: { label: 'Fahrmodus D ↔ Sport (experimentell)', reg: 0x5A, a: 3, b: 5, exp: true },
-  gm_sport: { label: 'Fahrmodus Sport (experimentell)', reg: 0x5A, set: 5, exp: true },
-  gm_eco: { label: 'Fahrmodus Eco (experimentell)', reg: 0x5A, set: 2, exp: true },
+  gm_eco_sport: { label: 'Fahrmodus Eco ↔ Sport (Labor)', reg: 0x5A, a: 2, b: 5 },
+  gm_eco_d: { label: 'Fahrmodus Eco ↔ D (Labor)', reg: 0x5A, a: 2, b: 3 },
+  gm_d_sport: { label: 'Fahrmodus D ↔ Sport (Labor)', reg: 0x5A, a: 3, b: 5 },
 };
+const isOn = (reg, v) => (reg === 0x42 ? v === 0 : v === 5);
 
-// ---------- log ----------
+// ---------- log + status ----------
 const lines = [];
 function log(m) {
   lines.push(`[${new Date().toLocaleTimeString('de-DE')}] ${m}`);
@@ -458,80 +553,196 @@ function log(m) {
   $('log').textContent = lines.join('\n');
 }
 function status(m, cls = 'mut') { $('st').textContent = m; $('st').className = cls; $('fsInfo').textContent = m; }
+const errMsg = e => (e && e.message) || String(e);
 
-// ---------- settings ----------
+// ---------- stored config ----------
 let cfg = { act: 'zs_toggle', a: 0, b: 3 };
 try { const s = JSON.parse(localStorage.getItem('g3-btn') || 'null'); if (s && ACTIONS[s.act]) cfg = { ...cfg, ...s }; } catch (e) {}
 const save = () => { try { localStorage.setItem('g3-btn', JSON.stringify(cfg)); } catch (e) {} };
 const num = s => /^\d{1,2}$/.test(String(s).trim()) ? parseInt(s, 10) : NaN;
+const action = () => { const a = ACTIONS[cfg.act]; return a.custom ? { ...a, a: cfg.a, b: cfg.b } : a; };
 
-function action() {
-  const a = ACTIONS[cfg.act];
-  return a.custom ? { ...a, a: cfg.a, b: cfg.b } : a;
+// ---------- one operation at a time ----------
+let busy = false;
+async function exclusive(fn) {
+  if (busy) return;
+  busy = true; document.body.classList.add('busy');
+  try { return await fn(); } finally { busy = false; document.body.classList.remove('busy'); }
 }
 
-$('sAct').innerHTML = '';
+// ---------- tabs ----------
+const TABS = [['tSw', 'pSw'], ['tSet', 'pSet'], ['tInfo', 'pInfo']];
+for (const [t, p] of TABS) $(t).addEventListener('click', () => {
+  for (const [t2, p2] of TABS) { $(t2).setAttribute('aria-selected', t2 === t); $(p2).hidden = p2 !== p; }
+  if (p === 'pSet') refreshSettings();
+  if (p === 'pInfo') readInfo();
+});
+
+// ---------- settings UI ----------
+const values = {}, original = {};
+function renderSettings() {
+  for (const [boxId, tested] of [['setTested', true], ['setLab', false]]) {
+    const box = $(boxId); box.textContent = '';
+    for (const s of SETTINGS.filter(x => !!x.tested === tested)) {
+      const d = document.createElement('div'); d.className = 'set';
+      const h = document.createElement('h3'); h.textContent = s.name;
+      const tag = document.createElement('span'); tag.className = 'tag' + (s.tested ? '' : ' lab'); tag.textContent = s.tested ? 'getestet' : 'Labor';
+      h.append(tag);
+      const cv = document.createElement('div'); cv.className = 'cv'; cv.id = 'cv' + s.reg;
+      cv.textContent = 'Aktuell: ' + showVal(s.reg, values[s.reg]);
+      const seg = document.createElement('div'); seg.className = 'seg';
+      for (const [v, label] of s.opts) {
+        const b = document.createElement('button'); b.textContent = label;
+        b.disabled = !G3.paired;
+        if (values[s.reg] === v) b.className = 'cur';
+        b.addEventListener('click', () => setValue(s.reg, v));
+        seg.append(b);
+      }
+      d.append(h, cv, seg);
+      if (s.note) { const n = document.createElement('div'); n.className = 'cv'; n.textContent = s.note; d.append(n); }
+      box.append(d);
+    }
+  }
+  $('bRestore').disabled = !G3.paired || !Object.keys(original).length;
+}
+async function refreshSettings() {
+  if (!G3.paired) { renderSettings(); return; }
+  await exclusive(async () => {
+    for (const s of SETTINGS) {
+      if (!s.tested && !G3.lab) continue;
+      try { values[s.reg] = await G3.readU16(s.reg); } catch (e) { values[s.reg] = null; }
+      if (!(s.reg in original) && values[s.reg] != null) original[s.reg] = values[s.reg];
+    }
+  });
+  renderSettings();
+}
+async function setValue(reg, v) {
+  if (!G3.paired) return;
+  if (!G3.canWrite(reg, v)) { status('Diese Einstellung ist gesperrt. Für Labor-Werte den Labor-Modus einschalten.', 'bad'); return; }
+  await exclusive(async () => {
+    try {
+      const before = await G3.readU16(reg);
+      if (!(reg in original)) original[reg] = before;
+      const got = await G3.write(reg, v);
+      values[reg] = got;
+      const name = byReg[reg] ? byReg[reg].name : '0x' + reg.toString(16);
+      if (got === v) status(`${name}: ${showVal(reg, got)} übernommen.`, 'ok');
+      else status(`${name}: nicht übernommen (Roller meldet ${got}).`, 'bad');
+      log(`0x${reg.toString(16)}: ${before} → gesendet ${v}, Roller meldet ${got}`);
+    } catch (e) { status('Fehler: ' + errMsg(e), 'bad'); log('Setzen: ' + errMsg(e)); }
+  });
+  renderSettings(); showState();
+}
+$('cLab').addEventListener('change', () => {
+  G3.lab = $('cLab').checked;
+  document.body.classList.toggle('lab', G3.lab);
+  if (G3.lab) refreshSettings(); else renderSettings();
+  renderCfg();
+});
+$('bRestore').addEventListener('click', async () => {
+  if (!G3.paired) return;
+  await exclusive(async () => {
+    const done = [];
+    for (const [r, v] of Object.entries(original)) {
+      const reg = +r;
+      try {
+        const cur = await G3.readU16(reg);
+        if (cur === v) continue;
+        if (!G3.canWrite(reg, v)) { log(`0x${reg.toString(16)}: Zurücksetzen auf ${v} nicht erlaubt`); continue; }
+        values[reg] = await G3.write(reg, v);
+        done.push(`${byReg[reg] ? byReg[reg].name : reg}: ${values[reg] === v ? 'ok' : 'nicht übernommen'}`);
+      } catch (e) { done.push(`0x${reg.toString(16)}: ${errMsg(e)}`); }
+    }
+    status(done.length ? 'Zurückgesetzt: ' + done.join(', ') : 'Nichts zu tun, alles schon auf dem Ausgangswert.', 'ok');
+  });
+  renderSettings(); showState();
+});
+
+// ---------- info ----------
+let infoLive = false;
+function renderInfo(vals) {
+  const box = $('info'); box.textContent = '';
+  for (const it of INFO) {
+    const d = document.createElement('div');
+    const s = document.createElement('small'); s.textContent = it.name;
+    const b = document.createElement('b'); b.textContent = vals && vals[it.reg] != null ? it.fmt(vals[it.reg]) : '–';
+    const u = document.createElement('small'); u.textContent = it.unit;
+    d.append(s, b, u); box.append(d);
+  }
+}
+async function readInfo() {
+  if (!G3.paired) { renderInfo(null); return; }
+  const vals = {}; let ran = false;
+  await exclusive(async () => {
+    ran = true;
+    for (const it of INFO) { try { vals[it.reg] = uLE(await G3.read(it.reg, it.len)); } catch (e) { vals[it.reg] = null; } }
+  });
+  if (ran) renderInfo(vals);
+}
+$('bInfo').addEventListener('click', readInfo);
+$('bInfoLive').addEventListener('click', async () => {
+  infoLive = !infoLive;
+  $('bInfoLive').textContent = infoLive ? 'Live stoppen' : 'Live (alle 3 s)';
+  while (infoLive && G3.paired) { await readInfo(); await G3.sleep(3000); }
+  infoLive = false; $('bInfoLive').textContent = 'Live (alle 3 s)';
+});
+
+// ---------- big button ----------
+let lastTap = 0;
+$('sAct').textContent = '';
 for (const [k, a] of Object.entries(ACTIONS)) { const o = document.createElement('option'); o.value = k; o.textContent = a.label; $('sAct').append(o); }
 $('sAct').value = cfg.act; $('iA').value = cfg.a; $('iB').value = cfg.b;
-
 function renderCfg() {
   const a = action();
   $('custom').style.display = a.custom ? 'block' : 'none';
-  $('note').textContent = a.exp
-    ? 'Experimentell: Fahrmodus-Schreiben ist noch nicht am Roller getestet. Nach jedem Tipp wird zurückgelesen, ob er es übernommen hat. Erst im Stand ausprobieren.'
-    : (a.reg === 0x42 ? 'Am Roller getestet. Umschalten am besten im Stand.' : '');
+  const lab = !G3.isTested(a.reg);
+  $('note').textContent = lab
+    ? (G3.lab ? 'Labor: noch nicht bestätigt. Nach jedem Tipp wird zurückgelesen. Erst im Stand testen.' : 'Diese Aktion braucht den Labor-Modus (unter Einstellungen).')
+    : 'Am Roller getestet. Umschalten am besten im Stand.';
   $('fsAct').textContent = a.label;
 }
-$('sAct').addEventListener('change', () => { cfg.act = $('sAct').value; save(); renderCfg(); refresh(); });
+$('sAct').addEventListener('change', () => { cfg.act = $('sAct').value; save(); renderCfg(); readBtnState(); });
 for (const id of ['iA', 'iB']) $(id).addEventListener('change', () => {
-  const v = num($(id).value);
-  if (Number.isNaN(v) || v > 10) { $(id).value = cfg[id === 'iA' ? 'a' : 'b']; status('Werte 0–10.', 'bad'); return; }
-  cfg[id === 'iA' ? 'a' : 'b'] = v; save(); renderCfg();
+  const k = id === 'iA' ? 'a' : 'b', v = num($(id).value);
+  if (Number.isNaN(v) || v > 10) { $(id).value = cfg[k]; status('Werte 0–10.', 'bad'); return; }
+  cfg[k] = v; save(); renderCfg();
 });
-
-// ---------- state ----------
-let current = null, busy = false, lastTap = 0;
 function showState() {
-  const a = action();
-  const txt = describe(a.reg, current);
+  const a = action(), cur = values[a.reg];
+  const txt = showVal(a.reg, cur);
   $('now').textContent = txt;
   $('big').textContent = G3.paired ? txt : 'Tippen zum Verbinden';
-  $('big').classList.toggle('on', G3.paired && current != null && isOn(a.reg, current));
+  $('big').classList.toggle('on', G3.paired && cur != null && isOn(a.reg, cur));
   $('bGo').disabled = !G3.paired;
 }
-async function refresh() {
-  if (!G3.paired) { current = null; showState(); return; }
-  try { current = await G3.readU16(action().reg); } catch (e) { current = null; log('Lesen: ' + e.message); }
+async function readBtnState() {
+  if (!G3.paired) { showState(); return; }
+  const reg = action().reg;
+  await exclusive(async () => { try { values[reg] = await G3.readU16(reg); if (!(reg in original)) original[reg] = values[reg]; } catch (e) { values[reg] = null; } });
   showState();
 }
-
-async function connect(pickNew) {
-  try { await G3.connect(pickNew); status('Verbunden mit ' + G3.name + '.', 'ok'); await refresh(); }
-  catch (e) { status('Fehler: ' + ((e && e.message) || e), 'bad'); log('Fehler: ' + ((e && e.message) || e)); showState(); }
-}
-
 async function trigger() {
-  const now = Date.now();
-  if (busy || now - lastTap < 1200) return;      // ignore double taps
-  lastTap = now;
+  const t = Date.now();
+  if (busy || t - lastTap < 1200) return;
+  lastTap = t;
   if (!G3.paired) { await connect(false); return; }
   const a = action();
-  busy = true; $('big').classList.add('busy');
-  try {
-    const cur = await G3.readU16(a.reg);
-    const target = a.set != null ? a.set : (cur === a.a ? a.b : a.a);
-    if (!G3.canWrite(a.reg, target)) throw new Error('Wert nicht erlaubt');
-    if (cur === target) { current = cur; status('Ist schon so eingestellt.', 'ok'); return; }
-    log(`Setze 0x${a.reg.toString(16)}: ${cur} → ${target}`);
-    const got = await G3.write(a.reg, target);
-    current = got;
-    if (got === target) status(describe(a.reg, got), 'ok');
-    else status(`Nicht übernommen (Roller meldet ${got}).`, 'bad');
-  } catch (e) {
-    status('Fehler: ' + ((e && e.message) || e), 'bad'); log('Auslösen: ' + ((e && e.message) || e));
-  } finally {
-    busy = false; $('big').classList.remove('busy'); showState();
-  }
+  await exclusive(async () => {
+    $('big').classList.add('busy');
+    try {
+      const cur = await G3.readU16(a.reg);
+      if (!(a.reg in original)) original[a.reg] = cur;
+      const target = a.set != null ? a.set : (cur === a.a ? a.b : a.a);
+      if (!G3.canWrite(a.reg, target)) throw new Error(G3.isTested(a.reg) ? 'Wert nicht erlaubt' : 'Labor-Modus ist aus');
+      if (cur === target) { values[a.reg] = cur; status('Ist schon so eingestellt.', 'ok'); return; }
+      const got = await G3.write(a.reg, target);
+      values[a.reg] = got;
+      log(`Knopf 0x${a.reg.toString(16)}: ${cur} → gesendet ${target}, Roller meldet ${got}`);
+      status(got === target ? showVal(a.reg, got) : `Nicht übernommen (Roller meldet ${got}).`, got === target ? 'ok' : 'bad');
+    } catch (e) { status('Fehler: ' + errMsg(e), 'bad'); log('Knopf: ' + errMsg(e)); }
+    finally { $('big').classList.remove('busy'); }
+  });
+  showState();
 }
 
 // ---------- fullscreen ----------
@@ -548,22 +759,39 @@ async function exitFs() {
   try { if (document.fullscreenElement && document.exitFullscreen) await document.exitFullscreen(); } catch (e) {}
   try { if (wake) { await wake.release(); wake = null; } } catch (e) {}
 }
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && $('fs').classList.contains('show') && navigator.wakeLock && !wake)
+    navigator.wakeLock.request('screen').then(w => { wake = w; }).catch(() => {});
+});
 
-// ---------- wiring ----------
+// ---------- connection ----------
+function enableUi() {
+  for (const id of ['bInfo', 'bInfoLive']) $(id).disabled = !G3.paired;
+  renderSettings(); showState();
+}
+async function connect(pickNew) {
+  try {
+    await G3.connect(pickNew);
+    status('Verbunden mit ' + G3.name + '.', 'ok');
+    enableUi();
+    await readBtnState();
+    if (!$('pSet').hidden) await refreshSettings();
+    if (!$('pInfo').hidden) await readInfo();
+  } catch (e) { status('Fehler: ' + errMsg(e), 'bad'); log('Fehler: ' + errMsg(e)); enableUi(); }
+}
 G3.onLog = log;
 G3.onStatus = m => status(m);
 G3.onPress = on => { $('press').style.display = on ? 'block' : 'none'; if (on) status('Power-Taste am Roller kurz drücken …'); };
-G3.onState = () => { if (!G3.connected) status('Getrennt. Tippen zum Neu-Verbinden.', 'bad'); showState(); };
+G3.onState = () => { if (!G3.connected) status('Getrennt. Knopf antippen zum Neu-Verbinden.', 'bad'); enableUi(); };
 
 $('bCon').addEventListener('click', () => connect(true));
 $('bGo').addEventListener('click', trigger);
 $('big').addEventListener('click', trigger);
 $('bFs').addEventListener('click', enterFs);
 $('bFsX').addEventListener('click', exitFs);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && $('fs').classList.contains('show') && navigator.wakeLock && !wake) navigator.wakeLock.request('screen').then(w => wake = w).catch(() => {}); });
 $('bCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(lines.join('\n')); status('Protokoll kopiert.', 'ok'); } catch (e) { status('Kopieren ging nicht.', 'bad'); } });
 
-renderCfg(); showState();
+renderCfg(); renderSettings(); renderInfo(null); showState();
 log(VERSION + ': ' + (navigator.bluetooth ? 'Bluetooth verfügbar.' : 'Kein Web Bluetooth in diesem Browser.'));
 }
 </script></body></html>
