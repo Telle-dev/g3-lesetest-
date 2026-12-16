@@ -36,6 +36,9 @@ input,select{font:16px Inter,sans-serif;width:100%;min-height:44px;padding:8px 1
 .res b{font-weight:600}.res span{overflow-wrap:anywhere}
 pre{background:var(--zone);border-radius:8px;padding:10px;font-size:12px;max-height:280px;overflow:auto;white-space:pre-wrap;word-break:break-all}
 .note{font-size:14px;color:var(--mut)}
+td,th{padding:6px 4px;border-bottom:1px solid var(--zone);vertical-align:top}td.v{font-family:ui-monospace,monospace;font-size:12px}td.c{text-align:center}
+tr.hit{animation:hit 1.2s}@keyframes hit{from{background:#ff6f59;color:#fff}}
+.scroll{overflow-x:auto}
 </style>
 <div class="top">
 <h1>G3 Lesetest</h1>
@@ -77,6 +80,18 @@ pre{background:var(--zone);border-radius:8px;padding:10px;font-size:12px;max-hei
 <div class="row"><div><label for="iW">Eigener Wert (0–50)</label><input id="iW" value="30" inputmode="numeric"></div><div style="align-self:end"><button id="bWc" class="alt" disabled>Setzen</button></div></div>
 <p id="wRes" style="font-weight:600;margin:12px 0 0"></p>
 <p class="note">Nach dem Setzen auf ebener Strecke langsam testen: Fährt er noch aus dem Stand los oder musst du anschieben? Danach zurück auf 0, wenn du Zero Start willst.</p>
+</div>
+
+<div class="zone">
+<h2>Tasten-Scanner</h2>
+<p class="note">Nur Lesen. Starte die Live-Beobachtung und drück dann nacheinander Bremse links, Bremse rechts, Gas, Blinker, Hupe und die Power-Taste, jeweils ein paar Sekunden. Was sich ändert, leuchtet orange.</p>
+<button id="bLive" disabled>Live-Beobachtung starten</button>
+<div class="scroll" style="margin-top:10px"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th style="text-align:left">Register</th><th style="text-align:left">Wert</th><th>Änd.</th></tr></thead><tbody id="liveT"></tbody></table></div>
+<h2 style="font-size:17px;margin-top:18px">Komplett-Vergleich</h2>
+<p class="note">Liest alle 256 Register (dauert etwa 1–2 Minuten). Erst Ruhe-Scan ohne etwas zu drücken, dann eine Taste gedrückt halten und Vergleich starten.</p>
+<label for="sScan">Ziel</label><select id="sScan"><option value="22">VCU (0x16)</option><option value="4">BLE/Dashboard (0x04)</option><option value="2">MCU (0x02)</option></select>
+<div class="row"><button id="bScanA" class="alt" disabled>Ruhe-Scan</button><button id="bScanB" class="alt" disabled>Vergleich</button></div>
+<pre id="scanP" style="margin-top:10px"></pre>
 </div>
 
 <div class="zone">
@@ -303,7 +318,7 @@ const ALLOWED_CMDS = new Set([0x01, 0x03, 0x5B, 0x5C, 0x5D]);
 const START_REG = 0x42, START_MAX = 50;
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const VERSION = 'v3';
+const VERSION = 'v4';
 
 let dev = null, tx = null, nbc = null, asm = null, chain = Promise.resolve(), pending = [], paired = false, connected = false;
 
@@ -314,7 +329,7 @@ function log(msg) {
 }
 function status(msg, cls = '') { $('status').textContent = msg; $('status').className = cls; }
 function setReady(on) {
-  for (const id of ['bSN', 'bStart', 'bGear', 'bAllR', 'bReg', 'bW0', 'bW3', 'bWc']) $(id).disabled = !on;
+  for (const id of ['bSN', 'bStart', 'bGear', 'bAllR', 'bReg', 'bW0', 'bW3', 'bWc', 'bLive', 'bScanA', 'bScanB']) $(id).disabled = !on;
   $('bOff').disabled = !dev;
 }
 function showRes(label, value) {
@@ -344,7 +359,7 @@ async function sendPlain(dst, cmd, arg, data = new Uint8Array(0)) {
 
 function request(dst, cmd, arg, data, timeout = 3000) {
   return new Promise(async (resolve, reject) => {
-    const entry = { dst, resolve };
+    const entry = { dst, arg: cmd === 0x01 ? arg : undefined, resolve };
     pending.push(entry);
     const timer = setTimeout(() => { pending = pending.filter(e => e !== entry); reject(new Error('Keine Antwort')); }, timeout);
     entry.resolve = pkt => { clearTimeout(timer); resolve(pkt); };
@@ -360,7 +375,7 @@ async function handleFrame(raw) {
   if (!p) { log('← unlesbar: ' + hex(raw)); return; }
   log(`← src=0x${p.src.toString(16)} cmd=0x${p.cmd.toString(16)} arg=0x${p.arg.toString(16)} data=${hex(p.data)}`);
   if (p.src === nbc.peerAddr && [0x5B, 0x5C, 0x5D].includes(p.cmd)) return;
-  const i = pending.findIndex(e => e.dst === p.src);
+  const i = pending.findIndex(e => e.dst === p.src && (e.arg === undefined || e.arg === p.arg));
   if (i >= 0) { const e = pending.splice(i, 1)[0]; e.resolve(p); }
 }
 
@@ -513,6 +528,81 @@ async function writeStart(v) {
 $('bW0').addEventListener('click', () => writeStart(0));
 $('bW3').addEventListener('click', () => writeStart(3));
 $('bWc').addEventListener('click', () => writeStart(parseInt($('iW').value, 10)));
+// ---- Live watch of candidate registers (read only) ----
+const WATCH = [
+  [VCU, 0x4A, 'CustomKey'], [VCU, 0x2E, 'InstrumentKey'], [VCU, 0xE7, 'Flag'], [VCU, 0xC6, 'MCUFlag'],
+  [VCU, 0x1C, 'Bool'], [VCU, 0x1D, 'FunBool'], [VCU, 0x1E, 'FunBool2'], [VCU, 0x1F, 'FunBool3'], [VCU, 0x2F, 'FunBool4'],
+  [VCU, 0x1B, 'FunDisplayBool'], [VCU, 0x30, 'FunDisplayBool2'], [VCU, 0x31, 'FunDisplayBool3'], [VCU, 0x32, 'FunDisplayBool4'], [VCU, 0x33, 'FunDisplayBool5'],
+  [VCU, 0x57, 'Speed'], [VCU, 0x58, 'ErrorCode'], [VCU, 0x59, 'WarnCode'], [VCU, 0x5B, 'LedMode'], [VCU, 0x5D, 'TailLightMode'],
+];
+let live = false;
+const bin16 = v => v.toString(2).padStart(16, '0').replace(/(.{4})/g, '$1 ').trim();
+async function quickRead(dst, reg, len = 2, timeout = 500) {
+  const p = await request(dst, 0x01, reg, new Uint8Array([len]), timeout);
+  return p.data;
+}
+async function liveLoop() {
+  const tb = $('liveT');
+  tb.innerHTML = WATCH.map(([d, r, n]) => `<tr id="w${d}_${r}"><td>${n}<br><small>0x${r.toString(16)}</small></td><td class="v">–</td><td class="c">0</td></tr>`).join('');
+  const last = {}, cnt = {};
+  while (live && paired) {
+    for (const [d, r, n] of WATCH) {
+      if (!live || !paired) break;
+      const row = $(`w${d}_${r}`);
+      try {
+        const data = await quickRead(d, r);
+        const v = u16(data), k = d + '_' + r;
+        row.querySelector('.v').textContent = `${hex(data)}  ${bin16(v)}`;
+        if (k in last && last[k] !== v) {
+          cnt[k] = (cnt[k] || 0) + 1;
+          row.querySelector('.c').textContent = cnt[k];
+          row.classList.remove('hit'); void row.offsetWidth; row.classList.add('hit');
+          log(`ÄNDERUNG ${n} (0x${r.toString(16)}): ${last[k]} → ${v}  [${bin16(last[k])} → ${bin16(v)}]`);
+        }
+        last[k] = v;
+      } catch (e) { row.querySelector('.v').textContent = 'keine Antwort'; }
+    }
+  }
+  $('bLive').textContent = 'Live-Beobachtung starten';
+}
+$('bLive').addEventListener('click', () => {
+  live = !live;
+  $('bLive').textContent = live ? 'Stopp' : 'Live-Beobachtung starten';
+  if (live) { log('Live-Beobachtung gestartet. Jetzt Bremse, Gas, Blinker, Knöpfe einzeln drücken.'); liveLoop(); }
+});
+
+// ---- Full scan + compare (read only) ----
+let scanA = null;
+async function fullScan(dst) {
+  const res = {};
+  for (let r = 0; r <= 0xFF; r++) {
+    if (!paired) throw new Error('Nicht verbunden');
+    $('scanP').textContent = `Scanne 0x${r.toString(16)} … (${r + 1}/256)`;
+    try { res[r] = hex(await quickRead(dst, r, 2, 350)); } catch (e) {}
+  }
+  return res;
+}
+$('bScanA').addEventListener('click', async () => {
+  live = false;
+  const dst = parseInt($('sScan').value, 10);
+  try {
+    scanA = { dst, data: await fullScan(dst) };
+    const n = Object.keys(scanA.data).length;
+    $('scanP').textContent = `Ruhe-Scan fertig: ${n} Register antworten. Jetzt Taste gedrückt halten und Vergleich starten.`;
+    log(`Ruhe-Scan ${n} Register: ` + JSON.stringify(scanA.data));
+  } catch (e) { $('scanP').textContent = 'Fehler: ' + e.message; }
+});
+$('bScanB').addEventListener('click', async () => {
+  if (!scanA) { $('scanP').textContent = 'Erst den Ruhe-Scan machen.'; return; }
+  live = false;
+  try {
+    const b = await fullScan(scanA.dst);
+    const diff = Object.keys(b).filter(r => scanA.data[r] !== b[r]).map(r => `0x${(+r).toString(16)}: ${scanA.data[r] ?? '–'} → ${b[r]}`);
+    $('scanP').textContent = diff.length ? `Unterschiede (${diff.length}):\n` + diff.join('\n') : 'Keine Unterschiede gefunden.';
+    log('Vergleich: ' + (diff.join(' | ') || 'keine Unterschiede'));
+  } catch (e) { $('scanP').textContent = 'Fehler: ' + e.message; }
+});
+
 $('bCopy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText($('log').textContent); status('Protokoll kopiert.', 'ok'); }
   catch (e) { status('Kopieren ging nicht. Markier den Text unten von Hand.', 'bad'); }
