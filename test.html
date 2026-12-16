@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>G3 Lesetest</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0d14,#e8ecf8);--mut:light-dark(#566,#9aa3b8);--zone:light-dark(#eef2ff,#141a2e);--co:#1240e0;--ok:#0a8a4a;--bad:#d63a2a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+h1,h2{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-weight:600;line-height:1.1;margin:0}
+main{max-width:720px;margin:0 auto;padding:16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{background:var(--co);color:#fff;padding:20px 16px 22px}
+.top h1{font-size:34px}.top p{margin:8px 0 0;opacity:.9;max-width:60ch}
+.zone{background:var(--zone);border-radius:10px;padding:14px 16px;margin:14px 0}
+.zone h2{font-size:20px;margin-bottom:6px}
+ol{margin:6px 0 0;padding-left:20px}li{margin:3px 0}
+button{font:600 16px system-ui,-apple-system,sans-serif;min-height:48px;padding:10px 18px;border-radius:8px;border:2px solid var(--co);background:var(--co);color:#fff;cursor:pointer;width:100%}
+button.alt{background:transparent;color:var(--co)}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #ff6f59;outline-offset:2px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:10px}
+label{display:block;font-size:14px;color:var(--mut);margin-top:10px}
+input,select{font:16px system-ui,-apple-system,sans-serif;width:100%;min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid var(--mut);background:var(--bg);color:var(--ink)}
+#status{font-weight:600;padding:12px 14px;border-radius:8px;background:var(--zone);margin:14px 0}
+#status.ok{color:var(--ok)}#status.bad{color:var(--bad)}
+#press{display:none;background:#ff6f59;color:#fff;font:600 22px system-ui,-apple-system,sans-serif;text-align:center;padding:22px 14px;border-radius:10px;margin:14px 0}
+.res{display:grid;grid-template-columns:9em minmax(0,1fr);gap:4px 12px;font-size:15px}
+.res b{font-weight:600}.res span{overflow-wrap:anywhere}
+pre{background:var(--zone);border-radius:8px;padding:10px;font-size:12px;max-height:280px;overflow:auto;white-space:pre-wrap;word-break:break-all}
+.note{font-size:14px;color:var(--mut)}
+td,th{padding:6px 4px;border-bottom:1px solid var(--zone);vertical-align:top}td.v{font-family:ui-monospace,monospace;font-size:12px}td.c{text-align:center}
+tr.hit{animation:hit 1.2s}@keyframes hit{from{background:#ff6f59;color:#fff}}
+.scroll{overflow-x:auto}
+</style>
+<div class="top">
+<h1>G3 Lesetest</h1>
+<p>Verbindet sich per Bluetooth mit deinem Max G3 und liest nur Werte aus. Liest Werte aus. Ändern kann sie nur einen einzigen Wert: StartSpeed, mit Rücksetzknopf.</p>
+</div>
+<main>
+<div class="zone">
+<h2>Vorher</h2>
+<ol>
+<li>Segway-App komplett schließen (aus dem App-Umschalter wischen).</li>
+<li>Roller einschalten, Handy nah dran.</li>
+<li>Diese Seite in Bluefy öffnen.</li>
+<li>Beim Koppeln die Power-Taste am Roller kurz drücken, nicht lang halten.</li>
+</ol>
+<p class="note">Danach will die Segway-App den Roller eventuell neu koppeln. Das ist normal und dauert einen Tastendruck.</p>
+</div>
+
+<div id="status">Nicht verbunden.</div>
+<div id="press">Jetzt Power-Taste am Roller kurz drücken <span id="cd"></span></div>
+
+<button id="bConnect">Roller suchen und koppeln</button>
+<div class="row"><button id="bAll" class="alt">Alle Geräte zeigen</button><button id="bOff" class="alt" disabled>Trennen</button></div>
+<label for="iName">Bluetooth-Name (wird für die Verschlüsselung gebraucht, füllt sich meist selbst)</label>
+<input id="iName" autocomplete="off" spellcheck="false" placeholder="z. B. 1CGCF…">
+
+<div class="zone">
+<h2>Werte lesen</h2>
+<div class="row"><button id="bSN" disabled>Seriennummer</button><button id="bStart" disabled>StartSpeed</button></div>
+<div class="row"><button id="bGear" disabled>GearMode</button><button id="bAllR" disabled>Alle drei</button></div>
+<div class="res" id="res" style="margin-top:14px"></div>
+<p class="note">Seriennummer ist der Funktionstest. Am Roller getestet: 0 ist Zero Start, 3 heißt Anschieben bis etwa 3 km/h.</p>
+</div>
+
+<div class="zone" style="border:2px solid #ff6f59">
+<h2>Schreibtest StartSpeed</h2>
+<p class="note">Ändert nur StartSpeed (0x42), nur Werte 0 bis 10, und liest danach zurück. 0 ist Zero Start, 3 heißt Anschieben bis etwa 3 km/h (am Roller getestet). Nur im Stand benutzen. Bremsen bleiben davon unberührt.</p>
+<label style="display:flex;gap:10px;align-items:center;color:inherit;font-size:16px"><input type="checkbox" id="cStand" style="width:24px;min-height:24px"> Roller steht still, ich fahre nicht</label>
+<div class="row"><button id="bW3" disabled>Auf 3 setzen</button><button id="bW0" class="alt" disabled>Zurück auf 0 (Zero Start)</button></div>
+<div class="row"><div><label for="iW">Eigener Wert (0–10)</label><input id="iW" value="3" inputmode="numeric"></div><div style="align-self:end"><button id="bWc" class="alt" disabled>Setzen</button></div></div>
+<p id="wRes" style="font-weight:600;margin:12px 0 0"></p>
+<p class="note">Nach dem Setzen auf ebener Strecke langsam testen: Fährt er noch aus dem Stand los oder musst du anschieben? Danach zurück auf 0, wenn du Zero Start willst.</p>
+</div>
+
+<div class="zone">
+<h2>Tasten-Scanner</h2>
+<p class="note">Nur Lesen. Starte die Live-Beobachtung und drück dann nacheinander Bremse links, Bremse rechts, Gas, Blinker, Hupe und die Power-Taste, jeweils ein paar Sekunden. Was sich ändert, leuchtet orange.</p>
+<button id="bLive" disabled>Live-Beobachtung starten</button>
+<div class="scroll" style="margin-top:10px"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th style="text-align:left">Register</th><th style="text-align:left">Wert</th><th>Änd.</th></tr></thead><tbody id="liveT"></tbody></table></div>
+<h2 style="font-size:17px;margin-top:18px">Komplett-Vergleich</h2>
+<p class="note">Liest alle 256 Register (dauert etwa 1–2 Minuten). Erst Ruhe-Scan ohne etwas zu drücken, dann eine Taste gedrückt halten und Vergleich starten.</p>
+<label for="sScan">Ziel</label><select id="sScan"><option value="22">VCU (0x16)</option><option value="4">BLE/Dashboard (0x04)</option><option value="2">MCU (0x02)</option></select>
+<div class="row"><button id="bScanA" class="alt" disabled>Ruhe-Scan</button><button id="bScanB" class="alt" disabled>Vergleich</button></div>
+<pre id="scanP" style="margin-top:10px"></pre>
+<h2 style="font-size:17px;margin-top:18px">Dauerbeobachtung (am besten)</h2>
+<p class="note">Braucht vorher den Ruhe-Scan. Liest alle antwortenden Register immer wieder im Kreis. Die ersten 20 Sekunden nichts drücken: Register, die sich von allein ändern (Uhr, Laufzeit), werden dann ignoriert. Danach jede Taste einzeln so lange halten, wie oben steht, mit Pause dazwischen. Sag mir die Reihenfolge, in der du gedrückt hast.</p>
+<button id="bAllW" disabled>Dauerbeobachtung starten</button>
+<pre id="allP" style="margin-top:10px"></pre>
+</div>
+
+<div class="zone">
+<h2>Eigenes Register lesen</h2>
+<div class="row">
+<div><label for="sDst">Ziel</label><select id="sDst"><option value="22">VCU (0x16)</option><option value="2">MCU (0x02)</option><option value="4">BLE (0x04)</option></select></div>
+<div><label for="iReg">Register (hex)</label><input id="iReg" value="42" inputmode="text" autocomplete="off"></div>
+</div>
+<div class="row">
+<div><label for="iLen">Bytes</label><input id="iLen" value="2" inputmode="numeric"></div>
+<div style="align-self:end"><button id="bReg" disabled>Lesen</button></div>
+</div>
+<button id="bRegLive" class="alt" disabled style="margin-top:10px">Live mitlesen</button>
+<pre id="regLiveP" style="margin-top:10px"></pre>
+<p class="note">Liest nur dieses eine Register, mehrmals pro Sekunde. Ideal zum Prüfen: erst ruhig lassen und schauen, ob es sich von allein ändert, dann Taste drücken und loslassen.</p>
+</div>
+
+<div class="zone">
+<h2>Protokoll</h2>
+<p class="note">Schick mir diesen Text, dann werte ich ihn aus. Schlüssel aus der Kopplung werden darin nicht angezeigt.</p>
+<button id="bCopy" class="alt">Protokoll kopieren</button>
+<pre id="log"></pre>
+</div>
+</main>
+<script>
+// NinebotCrypto port (from HeckerHeckt/Ninebot-Max-G3-Firmware-Flasher ninebot_ble.py, class Nbc)
+// Works in browsers (WebCrypto) and Node 18+ (globalThis.crypto).
+(function (root) {
+  const subtle = (root.crypto || globalThis.crypto).subtle;
+  const JO = new Uint8Array([151, 207, 184, 2, 132, 65, 67, 222, 86, 0, 43, 59, 52, 120, 10, 93]);
+  const ZERO_IV = new Uint8Array(16);
+  const keyCache = new Map();
+
+  function hex(b) { return Array.from(b, x => x.toString(16).padStart(2, '0')).join(''); }
+
+  async function aesEcbBlock(key, block) {
+    // AES-CBC with zero IV on exactly one block == AES-ECB (first 16 bytes of output).
+    const k = hex(key);
+    let ck = keyCache.get(k);
+    if (!ck) {
+      ck = await subtle.importKey('raw', key, { name: 'AES-CBC' }, false, ['encrypt']);
+      keyCache.set(k, ck);
+    }
+    const out = await subtle.encrypt({ name: 'AES-CBC', iv: ZERO_IV }, ck, block);
+    return new Uint8Array(out).slice(0, 16);
+  }
+
+  function xor16(a, b) { const o = new Uint8Array(16); for (let i = 0; i < 16; i++) o[i] = a[i] ^ b[i]; return o; }
+
+  async function sha1Key(a, b) {
+    const buf = new Uint8Array(32); buf.set(a, 0); buf.set(b, 16);
+    const d = new Uint8Array(await subtle.digest('SHA-1', buf));
+    return d.slice(0, 16);
+  }
+
+  function u32be(n) { n = n >>> 0; return new Uint8Array([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]); }
+  function eq(a, b) { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; }
+
+  class Nbc {
+    static async create(name) {
+      const n = new Nbc();
+      const enc = new TextEncoder().encode(name).slice(0, 16);
+      n.nameData = new Uint8Array(16); n.nameData.set(enc);
+      n.bleData = new Uint8Array(16);
+      n.appData = new Uint8Array(16);
+      n.sha1 = await sha1Key(n.nameData, JO);
+      n.msgIt = 0;
+      n.peerAddr = 0;
+      n.initialKeyTail = new Uint8Array(14);
+      n.initialKeyReceived = false;
+      n.recalcReceived = false;
+      n.pairedReceived = false;
+      return n;
+    }
+
+    setAppData(d) { this.appData = new Uint8Array(d); }
+
+    async cryptoFirst(data) {
+      const ks = await aesEcbBlock(this.sha1, JO);
+      const out = new Uint8Array(data.length);
+      for (let off = 0; off < data.length; off += 16) {
+        const len = Math.min(16, data.length - off);
+        for (let i = 0; i < len; i++) out[off + i] = data[off + i] ^ ks[i];
+      }
+      return out;
+    }
+
+    async cryptoNext(data, counter) {
+      const out = new Uint8Array(data.length);
+      let blockIdx = 0;
+      for (let off = 0; off < data.length; off += 16) {
+        blockIdx++;
+        const nonce = new Uint8Array(16);
+        nonce[0] = 1; nonce.set(u32be(counter), 1); nonce.set(this.bleData.slice(0, 8), 5); nonce[15] = blockIdx & 255;
+        const ks = await aesEcbBlock(this.sha1, nonce);
+        const len = Math.min(16, data.length - off);
+        for (let i = 0; i < len; i++) out[off + i] = data[off + i] ^ ks[i];
+      }
+      return out;
+    }
+
+    async computeMac(packet, counter) {
+      const n = packet.length - 3;
+      const r = new Uint8Array(16);
+      r[0] = 89; r.set(u32be(counter), 1); r.set(this.bleData.slice(0, 8), 5); r[15] = n & 255;
+      let st = await aesEcbBlock(this.sha1, r);
+      let a = new Uint8Array(16); a.set(packet.slice(0, 3), 0);
+      st = await aesEcbBlock(this.sha1, xor16(a, st));
+      for (let off = 0; off < n; off += 16) {
+        const chunk = Math.min(16, n - off);
+        a = new Uint8Array(16); a.set(packet.slice(3 + off, 3 + off + chunk), 0);
+        st = await aesEcbBlock(this.sha1, xor16(a, st));
+      }
+      const o = new Uint8Array(16);
+      o[0] = 1; o.set(u32be(counter), 1); o.set(this.bleData.slice(0, 8), 5);
+      const s = await aesEcbBlock(this.sha1, o);
+      const mac = new Uint8Array(4); for (let i = 0; i < 4; i++) mac[i] = s[i] ^ st[i];
+      return mac;
+    }
+
+    async decrypt(frame) {
+      if (frame.length < 9 || frame[0] !== 0x5A || frame[1] !== 0xA5) return null;
+      let t = this.msgIt;
+      const n = ((frame[frame.length - 2] << 8) | frame[frame.length - 1]) & 0xFFFF;
+      if ((t & 0x8000) && !(frame[frame.length - 2] >> 7)) t += 0x10000;
+      const counter = ((t & 0xFFFF0000) >>> 0) + n;
+      const i = frame.length - 9;
+      const encPayload = frame.slice(3, 3 + i);
+      const out = new Uint8Array(3 + i);
+      out.set(frame.slice(0, 3), 0);
+
+      if (counter === 0) {
+        const dec = await this.cryptoFirst(encPayload);
+        out.set(dec, 3);
+        if (out.length >= 23 && out[2] >= 22 && out[4] === 62 && out[5] === 91 && out[6] === 1) {
+          this.bleData = out.slice(7, 23);
+          this.peerAddr = out[3];
+          if (out.length >= 37) this.initialKeyTail = out.slice(23, 37);
+          if (this.appData.some(b => b !== 0)) this.sha1 = await sha1Key(this.appData, this.bleData);
+          else this.sha1 = await sha1Key(this.nameData, this.bleData);
+          this.initialKeyReceived = true;
+        }
+        return out;
+      }
+
+      const dec = await this.cryptoNext(encPayload, counter);
+      out.set(dec, 3);
+      if (out.length >= 23 && out[2] === 16 && out[3] === 62 && out[5] === 92 && out[6] === 0) this.appData = out.slice(7, 23);
+      if (out.length >= 7 && out[2] === 0 && out[4] === 62 && out[5] === 92 && out[6] === 1) {
+        this.sha1 = await sha1Key(this.appData, this.bleData);
+        this.recalcReceived = true;
+      }
+      if (out.length >= 7 && out[2] === 0 && out[4] === 62 && out[5] === 93 && out[6] === 1) this.pairedReceived = true;
+      this.msgIt = counter;
+      return out;
+    }
+
+    async encrypt(packet) {
+      if (packet[0] !== 0x5A || packet[1] !== 0xA5) throw new Error('frame must start with 5A A5');
+      const header = packet.slice(0, 3);
+      const body = packet.slice(3);
+      if (this.msgIt === 0) {
+        let cs = 0; for (const b of body) cs = (cs + b) & 0xFFFF;
+        cs = (cs ^ 0xFFFF) & 0xFFFF;
+        const enc = await this.cryptoFirst(body);
+        const out = new Uint8Array(3 + enc.length + 6);
+        out.set(header, 0); out.set(enc, 3);
+        out[3 + enc.length + 2] = cs & 255; out[3 + enc.length + 3] = (cs >> 8) & 255;
+        return out;
+      }
+      // Take the counter once, before any await, so concurrent calls never share a counter.
+      const ctr = (++this.msgIt) >>> 0;
+      const mac = await this.computeMac(packet, ctr);
+      const enc = await this.cryptoNext(body, ctr);
+      const out = new Uint8Array(3 + enc.length + 6);
+      out.set(header, 0); out.set(enc, 3); out.set(mac, 3 + enc.length);
+      out[3 + enc.length + 4] = (ctr >> 8) & 255; out[3 + enc.length + 5] = ctr & 255;
+      if (packet.length >= 23 && packet[2] === 16 && packet[3] === 62 && packet[5] === 92 && packet[6] === 0) this.appData = packet.slice(7, 23);
+      return out;
+    }
+  }
+
+  function buildInner(src, dst, cmd, arg, data = new Uint8Array(0)) {
+    const p = new Uint8Array(7 + data.length);
+    p.set([0x5A, 0xA5, data.length, src, dst, cmd, arg], 0); p.set(data, 7);
+    return p;
+  }
+
+  function parseInner(f) {
+    if (!f || f.length < 7 || f[0] !== 0x5A || f[1] !== 0xA5) return null;
+    const len = f[2];
+    if (f.length < 7 + len) return null;
+    return { src: f[3], dst: f[4], cmd: f[5], arg: f[6], data: f.slice(7, 7 + len) };
+  }
+
+  class FrameAssembler {
+    constructor(onFrame) { this.buf = new Uint8Array(0); this.onFrame = onFrame; }
+    feed(chunk) {
+      const nb = new Uint8Array(this.buf.length + chunk.length); nb.set(this.buf); nb.set(chunk, this.buf.length); this.buf = nb;
+      while (this.buf.length >= 3) {
+        let idx = -1;
+        for (let i = 0; i < this.buf.length - 1; i++) if (this.buf[i] === 0x5A && this.buf[i + 1] === 0xA5) { idx = i; break; }
+        if (idx < 0) { this.buf = this.buf.slice(-1); break; }
+        if (idx > 0) this.buf = this.buf.slice(idx);
+        if (this.buf.length < 3) break;
+        const total = 3 + this.buf[2] + 10;
+        if (this.buf.length < total) break;
+        const frame = this.buf.slice(0, total);
+        this.buf = this.buf.slice(total);
+        this.onFrame(frame);
+      }
+    }
+  }
+
+  root.NBC = { Nbc, buildInner, parseInner, FrameAssembler, hex, eq };
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script>
+{
+const { Nbc, buildInner, parseInner, FrameAssembler, hex } = window.NBC;
+const VERSION = 'v7';
+const UART = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+const TX = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+const RX = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+const HOST = 0x3E, VCU = 0x16;
+// Safety: only these command bytes can ever be sent.
+// 0x01 = read, 0x5B/0x5C/0x5D = pairing, 0x03 = write (ONLY StartSpeed, see sendPlain).
+const ALLOWED_CMDS = new Set([0x01, 0x03, 0x5B, 0x5C, 0x5D]);
+const START_REG = 0x42, START_MAX = 10;
+const PAIR_CMDS = new Set([0x5B, 0x5C, 0x5D]);
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const u16 = d => d.length >= 2 ? d[0] | (d[1] << 8) : (d[0] ?? 0);
+
+let dev = null, tx = null, nbc = null, chain = Promise.resolve(), txq = Promise.resolve();
+let pending = [], paired = false, connected = false, busy = false;
+let gen = 0, task = null;          // only one long-running task (loop/scan) at a time
+let scanA = null, quiet = false, curAsm = null;
+
+// ---------- log (capped, secrets redacted) ----------
+const LOG_MAX = 1500, logLines = [];
+function log(msg) {
+  logLines.push(`[${new Date().toLocaleTimeString('de-DE')}] ${msg}`);
+  if (logLines.length > LOG_MAX) logLines.splice(0, logLines.length - LOG_MAX);
+  $('log').textContent = logLines.join('\n');
+  $('log').scrollTop = $('log').scrollHeight;
+}
+const dataForLog = (cmd, data) => PAIR_CMDS.has(cmd) && data.length ? `<${data.length} B verborgen>` : hex(data);
+function status(msg, cls = '') { $('status').textContent = msg; $('status').className = cls; }
+const ACTION_IDS = ['bSN', 'bStart', 'bGear', 'bAllR', 'bReg', 'bW0', 'bW3', 'bWc', 'bLive', 'bScanA', 'bScanB', 'bAllW', 'bRegLive'];
+function setReady(on) { for (const id of ACTION_IDS) $(id).disabled = !on; $('bOff').disabled = !dev; }
+function showRes(label, value) {
+  const b = document.createElement('b'); b.textContent = label;
+  const s = document.createElement('span'); s.textContent = value;
+  $('res').append(b, s);
+}
+
+// ---------- tasks: starting one stops the previous and waits for it ----------
+function resetLoopButtons() {
+  $('bLive').textContent = 'Live-Beobachtung starten';
+  $('bAllW').textContent = 'Dauerbeobachtung starten';
+  $('bRegLive').textContent = 'Live mitlesen';
+}
+async function stopTask() {
+  gen++;
+  if (task) { try { await task; } catch (e) {} task = null; }
+  resetLoopButtons();
+}
+async function runTask(fn) {
+  await stopTask();
+  const g = gen;
+  const alive = () => g === gen && paired;
+  task = (async () => { try { await fn(alive); } catch (e) { log('Fehler: ' + ((e && e.message) || e)); } })();
+  return task;
+}
+
+// ---------- BLE transport ----------
+async function writeFrame(frame) {
+  if (!connected) throw new Error('Nicht verbunden');
+  if (tx.writeValueWithoutResponse) await tx.writeValueWithoutResponse(frame);
+  else await tx.writeValue(frame);
+  await sleep(40);
+}
+
+async function sendPlain(dst, cmd, arg, data = new Uint8Array(0)) {
+  if (!ALLOWED_CMDS.has(cmd)) throw new Error('Befehl gesperrt: 0x' + cmd.toString(16));
+  if (cmd === 0x03) {
+    const v = data.length === 2 ? data[0] | (data[1] << 8) : -1;
+    if (dst !== VCU || arg !== START_REG || !(v >= 0 && v <= START_MAX)) throw new Error('Schreiben nur für StartSpeed 0–' + START_MAX + ' erlaubt');
+  }
+  const pkt = buildInner(HOST, dst, cmd, arg, data);
+  if (!quiet || cmd !== 0x01) log(`→ dst=0x${dst.toString(16)} cmd=0x${cmd.toString(16)} arg=0x${arg.toString(16)} data=${dataForLog(cmd, data)}`);
+  await writeFrame(await nbc.encrypt(pkt));
+}
+
+// All requests go through one queue: exactly one in flight at a time.
+function request(dst, cmd, arg, data, timeout = 3000) {
+  const job = txq.then(() => new Promise((resolve, reject) => {
+    const entry = { dst, arg, resolve: null, reject: null };
+    const timer = setTimeout(() => { pending = pending.filter(e => e !== entry); reject(new Error('Keine Antwort')); }, timeout);
+    entry.resolve = p => { clearTimeout(timer); resolve(p); };
+    entry.reject = e => { clearTimeout(timer); reject(e); };
+    pending.push(entry);
+    sendPlain(dst, cmd, arg, data).catch(e => { pending = pending.filter(x => x !== entry); entry.reject(e); });
+  }));
+  // after a timeout, wait a little so a late reply arrives and is dropped instead of answering the next request
+  txq = job.then(() => sleep(15), () => sleep(150));
+  return job;
+}
+function sendQueued(dst, cmd, arg, data) {
+  const job = txq.then(() => sendPlain(dst, cmd, arg, data));
+  txq = job.then(() => {}, () => {});
+  return job;
+}
+
+async function handleFrame(raw) {
+  let dec;
+  try { dec = await nbc.decrypt(raw); } catch (e) { log('Entschlüsseln fehlgeschlagen: ' + e.message); return; }
+  const p = parseInner(dec);
+  if (!p) { log('← unlesbar'); return; }
+  if (!quiet || PAIR_CMDS.has(p.cmd)) log(`← src=0x${p.src.toString(16)} cmd=0x${p.cmd.toString(16)} arg=0x${p.arg.toString(16)} data=${dataForLog(p.cmd, p.data)}`);
+  if (p.src === nbc.peerAddr && PAIR_CMDS.has(p.cmd)) return;
+  if (p.cmd !== 0x04 || p.dst !== HOST) return;            // only read responses addressed to us
+  const i = pending.findIndex(e => e.dst === p.src && e.arg === p.arg);
+  if (i >= 0) pending.splice(i, 1)[0].resolve(p);
+}
+
+function failPending(msg) { const p = pending; pending = []; p.forEach(e => e.reject(new Error(msg))); }
+
+// ---------- pairing ----------
+async function waitFor(flag, ms, every, resend) {
+  const t0 = Date.now(); let last = 0;
+  while (!nbc[flag]) {
+    if (!connected) throw new Error('Roller hat die Verbindung getrennt');
+    if (Date.now() - t0 > ms) return false;
+    if (resend && Date.now() - last > every) { last = Date.now(); await resend(); }
+    await sleep(50);
+  }
+  return true;
+}
+
+function appKey() {
+  try {
+    const s = localStorage.getItem('g3-appkey');
+    if (s && /^[0-9a-f]{32}$/.test(s)) return new Uint8Array(s.match(/../g).map(h => parseInt(h, 16)));
+  } catch (e) {}
+  const k = crypto.getRandomValues(new Uint8Array(16));
+  try { localStorage.setItem('g3-appkey', hex(k)); } catch (e) {}
+  return k;
+}
+
+async function pair(name) {
+  nbc = await Nbc.create(name);
+  const dst = name.startsWith('1CG') ? 0x04 : 0x21;
+  status('Koppeln: Schlüssel anfragen …');
+  await sendPlain(dst, 0x5B, 0x00);
+  if (!await waitFor('initialKeyReceived', 10000)) throw new Error('Roller antwortet nicht auf die Anfrage (0x5B). Name falsch oder Segway-App noch offen?');
+  const sn = new TextDecoder().decode(nbc.initialKeyTail).replace(/\0/g, '');
+  log('Seriennummer aus Kopplung: ' + sn);
+
+  const key = appKey();
+  nbc.setAppData(key);
+  const keyPkt = () => sendPlain(nbc.peerAddr || 0x21, 0x5C, 0x00, key);
+  for (let i = 0; i < 4; i++) { await keyPkt(); await sleep(120); }
+  $('press').style.display = 'block';
+  status('Warte auf Power-Taste …');
+  const t0 = Date.now();
+  const cd = setInterval(() => { $('cd').textContent = '(' + Math.max(0, 60 - Math.round((Date.now() - t0) / 1000)) + ' s)'; }, 250);
+  let pressed;
+  try { pressed = await waitFor('recalcReceived', 60000, 500, keyPkt); }
+  finally { clearInterval(cd); $('press').style.display = 'none'; }
+  if (!pressed) throw new Error('Power-Taste nicht innerhalb von 60 s erkannt.');
+
+  const tail = nbc.initialKeyTail;
+  const ok = await waitFor('pairedReceived', 10000, 500, () => sendPlain(nbc.peerAddr || 0x21, 0x5D, 0x00, tail));
+  if (!ok) throw new Error('Kopplung nicht bestätigt (0x5D).');
+  return sn;
+}
+
+function onDisconnect(ev) {
+  if (ev && ev.target && ev.target !== dev) return;   // ignore events from an old device object
+  connected = false; paired = false; gen++;
+  failPending('Verbindung getrennt');
+  log('Verbindung getrennt.');
+  setReady(false); resetLoopButtons();
+  status('Getrennt.', 'bad');
+}
+
+async function connect(all) {
+  if (!navigator.bluetooth) { status('Dieser Browser kann kein Bluetooth. Öffne die Seite in Bluefy.', 'bad'); return; }
+  try {
+    await stopTask();
+    if (dev && dev.gatt.connected) { try { dev.gatt.disconnect(); } catch (e) {} }
+    failPending('Neu verbunden');
+    paired = false; connected = false; setReady(false);
+    chain = Promise.resolve(); txq = Promise.resolve();
+    const opts = all
+      ? { acceptAllDevices: true, optionalServices: [UART] }
+      : { filters: [{ namePrefix: '1CG' }, { namePrefix: 'NB' }, { namePrefix: 'Ninebot' }, { namePrefix: 'Segway' }, { services: [UART] }], optionalServices: [UART] };
+    dev = await navigator.bluetooth.requestDevice(opts);
+    const name = (dev.name || $('iName').value || '').trim();
+    $('iName').value = name;
+    if (!name) { status('Kein Name gefunden. Trag den Bluetooth-Namen oben ein und versuch es nochmal.', 'bad'); return; }
+    log('Gerät: ' + name);
+    if (!dev.__g3Listener) { dev.addEventListener('gattserverdisconnected', onDisconnect); dev.__g3Listener = true; }
+    status('Verbinde …');
+    const srv = await dev.gatt.connect();
+    connected = true;
+    const svc = await srv.getPrimaryService(UART);
+    tx = await svc.getCharacteristic(TX);
+    const rx = await svc.getCharacteristic(RX);
+    const asm = new FrameAssembler(f => { chain = chain.then(() => handleFrame(f)).catch(e => log('Frame-Fehler: ' + e.message)); });
+    // One listener per characteristic object; it always feeds the current assembler.
+    curAsm = asm;
+    if (!rx.__g3Listener) { rx.addEventListener('characteristicvaluechanged', ev => { const v = ev.target.value; if (curAsm) curAsm.feed(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)); }); rx.__g3Listener = true; }
+    await rx.startNotifications();
+    try { if (navigator.bluetooth.setScreenDimEnabled) navigator.bluetooth.setScreenDimEnabled(false); } catch (e) {}
+    const sn = await pair(name);
+    paired = true; setReady(true);
+    status('Gekoppelt mit ' + sn + '. Jetzt kannst du Werte lesen.', 'ok');
+  } catch (e) {
+    $('press').style.display = 'none';
+    const m = (e && e.message) || String(e);
+    log('Fehler: ' + m);
+    status('Fehler: ' + m, 'bad');
+  }
+}
+
+// ---------- reads ----------
+async function readReg(dst, reg, len, timeout = 3000) {
+  const p = await request(dst, 0x01, reg, new Uint8Array([len]), timeout);
+  return p.data;
+}
+async function doRead(label, dst, reg, len, fmt) {
+  if (!paired) return;
+  try {
+    const d = await readReg(dst, reg, len);
+    showRes(label, fmt ? fmt(d) : `${hex(d)} (Zahl: ${u16(d)})`);
+  } catch (e) { showRes(label, 'Fehler: ' + e.message); log(`${label}: ${e.message}`); }
+}
+const readSN = () => doRead('Seriennummer', VCU, 0x10, 14, d => new TextDecoder().decode(d).replace(/\0/g, ''));
+const readStart = () => doRead('StartSpeed', VCU, START_REG, 2, d => `roh ${hex(d)}, Zahl ${u16(d)}`);
+const readGear = () => doRead('GearMode', VCU, 0x5A, 2, d => `roh ${hex(d)}, Zahl ${u16(d)}`);
+
+// ---------- StartSpeed write (the only write) ----------
+async function writeStart(v) {
+  if (!paired || busy) return;
+  if (!$('cStand').checked) { status('Erst bestätigen, dass der Roller steht.', 'bad'); return; }
+  if (!Number.isInteger(v) || v < 0 || v > START_MAX) { status('Wert 0–' + START_MAX + '.', 'bad'); return; }
+  busy = true;
+  try {
+    await stopTask();                          // no loops running while we write
+    const before = u16(await readReg(VCU, START_REG, 2));
+    log('StartSpeed vorher: ' + before);
+    await sendQueued(VCU, 0x03, START_REG, new Uint8Array([v & 255, (v >> 8) & 255]));
+    await sleep(400);
+    const got = u16(await readReg(VCU, START_REG, 2));
+    log('StartSpeed nachher: ' + got);
+    const ok = got === v;
+    $('wRes').textContent = ok ? `Übernommen: StartSpeed ist jetzt ${got} (vorher ${before}).` : `Nicht übernommen: gesendet ${v}, Roller meldet ${got}.`;
+    status(ok ? 'Wert übernommen.' : 'Roller hat den Wert nicht übernommen.', ok ? 'ok' : 'bad');
+  } catch (e) {
+    const m = (e && e.message) || String(e);
+    $('wRes').textContent = 'Fehler: ' + m; log('Schreiben: ' + m);
+  } finally {
+    busy = false;
+    $('cStand').checked = false;              // confirm again for the next write
+  }
+}
+
+// ---------- live watch of candidate registers ----------
+const WATCH = [
+  [VCU, 0x4A, 'CustomKey'], [VCU, 0x2E, 'InstrumentKey'], [VCU, 0xE7, 'Flag'], [VCU, 0xC6, 'MCUFlag'],
+  [VCU, 0x1C, 'Bool'], [VCU, 0x1D, 'FunBool'], [VCU, 0x1E, 'FunBool2'], [VCU, 0x1F, 'FunBool3'], [VCU, 0x2F, 'FunBool4'],
+  [VCU, 0x1B, 'FunDisplayBool'], [VCU, 0x30, 'FunDisplayBool2'], [VCU, 0x31, 'FunDisplayBool3'], [VCU, 0x32, 'FunDisplayBool4'], [VCU, 0x33, 'FunDisplayBool5'],
+  [VCU, 0x57, 'Speed'], [VCU, 0x58, 'ErrorCode'], [VCU, 0x59, 'WarnCode'], [VCU, 0x5B, 'LedMode'], [VCU, 0x5D, 'TailLightMode'],
+];
+const bin16 = v => v.toString(2).padStart(16, '0').replace(/(.{4})/g, '$1 ').trim();
+const quickRead = (dst, reg, len = 2, timeout = 500) => readReg(dst, reg, len, timeout);
+
+async function liveLoop(alive) {
+  $('bLive').textContent = 'Stopp';
+  const tb = $('liveT');
+  tb.textContent = '';
+  for (const [d, r, n] of WATCH) {
+    const tr = document.createElement('tr'); tr.id = `w${d}_${r}`;
+    tr.innerHTML = '<td></td><td class="v">–</td><td class="c">0</td>';
+    tr.firstChild.textContent = `${n} 0x${r.toString(16)}`;
+    tb.append(tr);
+  }
+  const last = {}, cnt = {};
+  quiet = true;
+  try {
+    while (alive()) {
+      for (const [d, r, n] of WATCH) {
+        if (!alive()) break;
+        const row = $(`w${d}_${r}`);
+        try {
+          const data = await quickRead(d, r);
+          const v = u16(data), k = d + '_' + r;
+          row.querySelector('.v').textContent = `${hex(data)}  ${bin16(v)}`;
+          if (k in last && last[k] !== v) {
+            cnt[k] = (cnt[k] || 0) + 1;
+            row.querySelector('.c').textContent = cnt[k];
+            row.classList.remove('hit'); void row.offsetWidth; row.classList.add('hit');
+            log(`ÄNDERUNG ${n} (0x${r.toString(16)}): ${last[k]} → ${v}`);
+          }
+          last[k] = v;
+        } catch (e) { row.querySelector('.v').textContent = 'keine Antwort'; }
+      }
+      await sleep(20);
+    }
+  } finally { quiet = false; }
+}
+
+// ---------- full scan + compare ----------
+async function fullScan(dst, alive) {
+  const res = {};
+  quiet = true;
+  try {
+    for (let r = 0; r <= 0xFF; r++) {
+      if (!alive()) throw new Error('Abgebrochen');
+      $('scanP').textContent = `Scanne 0x${r.toString(16)} … (${r + 1}/256)`;
+      try { res[r] = hex(await quickRead(dst, r, 2, 350)); } catch (e) {}
+    }
+  } finally { quiet = false; }
+  return res;
+}
+
+// ---------- watch ALL responding registers, ignoring ones that change on their own ----------
+async function allWatch(alive) {
+  if (!scanA) { $('allP').textContent = 'Erst oben den Ruhe-Scan machen.'; return; }
+  const dst = scanA.dst, regs = Object.keys(scanA.data).map(Number);
+  if (!regs.length) { $('allP').textContent = 'Der Ruhe-Scan hat keine Register gefunden.'; return; }
+  $('bAllW').textContent = 'Stopp';
+  const last = {}, noisy = new Set(), hits = {};
+  const t0 = Date.now(), CAL = 20000, CAL_ROUNDS = 3;
+  let round = 0;
+  const calibrating = () => Date.now() - t0 < CAL || round <= CAL_ROUNDS;
+  log(`Dauerbeobachtung: ${regs.length} Register. Erst NICHTS drücken (Kalibrierung).`);
+  quiet = true;
+  try {
+    while (alive()) {
+      round++;
+      const r0 = Date.now();
+      for (const r of regs) {
+        if (!alive()) break;
+        if (noisy.has(r)) continue;
+        let v;
+        try { v = hex(await quickRead(dst, r, 2, 350)); } catch (e) { continue; }
+        if (r in last && last[r] !== v) {
+          if (calibrating()) { noisy.add(r); log(`Rauschen ignoriert: 0x${r.toString(16)}`); }
+          else { hits[r] = (hits[r] || 0) + 1; log(`TREFFER 0x${r.toString(16)}: ${last[r]} → ${v}`); }
+        }
+        last[r] = v;
+      }
+      const secs = (Date.now() - r0) / 1000;
+      const list = Object.entries(hits).map(([r, n]) => `0x${(+r).toString(16)} (${n}×, jetzt ${last[r]})`).join('\n');
+      $('allP').textContent = (calibrating() ? `KALIBRIERUNG: nichts drücken … Runde ${round} von mindestens ${CAL_ROUNDS + 1}\n` : `JETZT DRÜCKEN. Jede Taste ca. ${Math.max(3, Math.ceil(secs * 1.5))} s halten.\n`)
+        + `Runde ${round}, ${secs.toFixed(1)} s pro Runde, ${regs.length - noisy.size} Register aktiv, ${noisy.size} ignoriert.\n`
+        + (list ? 'Treffer:\n' + list : 'Noch keine Treffer.');
+      await sleep(50);                      // always yield, even if every register is ignored
+    }
+  } finally { quiet = false; }
+}
+
+// ---------- fast live view of one register ----------
+async function regLive(alive, dst, reg, len) {
+  $('bRegLive').textContent = 'Stopp';
+  let last = null, n = 0, ch = 0;
+  log(`Live 0x${reg.toString(16)} @0x${dst.toString(16)} gestartet.`);
+  quiet = true;
+  try {
+    while (alive()) {
+      try {
+        const d = await quickRead(dst, reg, len, 500); const h = hex(d); n++;
+        if (last !== null && h !== last) { ch++; log(`0x${reg.toString(16)}: ${last} → ${h}`); }
+        last = h;
+        $('regLiveP').textContent = `Wert: ${h}  (Zahl ${u16(d)})\nLesungen: ${n}, Änderungen: ${ch}`;
+      } catch (e) { $('regLiveP').textContent = 'keine Antwort'; }
+      await sleep(20);
+    }
+  } finally { quiet = false; }
+}
+
+// ---------- input helpers ----------
+const parseHexReg = s => /^[0-9a-f]{1,2}$/i.test(s.trim()) ? parseInt(s, 16) : NaN;
+const parseLen = s => /^\d{1,2}$/.test(s.trim()) ? parseInt(s, 10) : NaN;
+function regInputs() {
+  const reg = parseHexReg($('iReg').value), len = parseLen($('iLen').value), dst = parseInt($('sDst').value, 10);
+  if (Number.isNaN(reg) || !(len >= 1 && len <= 64)) { status('Register 00–FF (hex) und 1–64 Bytes.', 'bad'); return null; }
+  return { reg, len, dst };
+}
+const isRunning = id => $(id).textContent === 'Stopp';
+
+// ---------- wiring ----------
+$('bConnect').addEventListener('click', () => connect(false));
+$('bAll').addEventListener('click', () => connect(true));
+$('bOff').addEventListener('click', async () => { await stopTask(); try { dev && dev.gatt.disconnect(); } catch (e) {} });
+$('bSN').addEventListener('click', readSN);
+$('bStart').addEventListener('click', readStart);
+$('bGear').addEventListener('click', readGear);
+$('bAllR').addEventListener('click', async () => { await readSN(); await readStart(); await readGear(); });
+$('bReg').addEventListener('click', () => { const i = regInputs(); if (i) doRead(`Reg 0x${i.reg.toString(16)} @0x${i.dst.toString(16)}`, i.dst, i.reg, i.len); });
+$('bW0').addEventListener('click', () => writeStart(0));
+$('bW3').addEventListener('click', () => writeStart(3));
+$('bWc').addEventListener('click', () => { const s = $('iW').value.trim(); writeStart(/^\d{1,2}$/.test(s) ? parseInt(s, 10) : NaN); });
+$('bLive').addEventListener('click', () => {
+  if (isRunning('bLive')) { stopTask(); return; }
+  log('Live-Beobachtung gestartet. Jetzt Bremse, Gas, Blinker, Knöpfe einzeln drücken.');
+  runTask(liveLoop);
+});
+$('bScanA').addEventListener('click', () => {
+  const dst = parseInt($('sScan').value, 10);
+  runTask(async alive => {
+    try {
+      scanA = { dst, data: await fullScan(dst, alive) };
+      const n = Object.keys(scanA.data).length;
+      $('scanP').textContent = `Ruhe-Scan fertig: ${n} Register antworten. Jetzt Taste gedrückt halten und Vergleich starten, oder die Dauerbeobachtung.`;
+      log(`Ruhe-Scan @0x${dst.toString(16)}: ${n} Register.`);
+    } catch (e) { $('scanP').textContent = 'Fehler: ' + e.message; }
+  });
+});
+$('bScanB').addEventListener('click', () => {
+  if (!scanA) { $('scanP').textContent = 'Erst den Ruhe-Scan machen.'; return; }
+  runTask(async alive => {
+    try {
+      const b = await fullScan(scanA.dst, alive);
+      const diff = Object.keys(b).filter(r => scanA.data[r] !== undefined && scanA.data[r] !== b[r]).map(r => `0x${(+r).toString(16)}: ${scanA.data[r]} → ${b[r]}`);
+      $('scanP').textContent = diff.length ? `Unterschiede (${diff.length}):\n` + diff.join('\n') : 'Keine Unterschiede gefunden.';
+      log('Vergleich: ' + (diff.join(' | ') || 'keine Unterschiede'));
+    } catch (e) { $('scanP').textContent = 'Fehler: ' + e.message; }
+  });
+});
+$('bAllW').addEventListener('click', () => { if (isRunning('bAllW')) { stopTask(); return; } runTask(allWatch); });
+$('bRegLive').addEventListener('click', () => {
+  if (isRunning('bRegLive')) { stopTask(); return; }
+  const i = regInputs(); if (!i) return;
+  runTask(alive => regLive(alive, i.dst, i.reg, i.len));
+});
+$('bCopy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(logLines.join('\n')); status('Protokoll kopiert.', 'ok'); }
+  catch (e) { status('Kopieren ging nicht. Markier den Text unten von Hand.', 'bad'); }
+});
+log(VERSION + ': ' + (navigator.bluetooth ? 'Bluetooth verfügbar.' : 'Kein Web Bluetooth in diesem Browser.'));
+}
+</script>
+</body></html>
